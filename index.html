@@ -115,6 +115,7 @@ function refreshDay(d){if(!canEdit||LK[d.slice(0,7)])return;
   if(!c.includes(old[i])&&!used.includes(old[i])){cur[i]=old[i];go(k+1,okc)}   /* nobody valid left: keep the name that was there */
   delete cur[i]};
  go(0,0);
+ if(!best){S.forEach(i=>{R[d+'|'+i]=old[i]});note='No valid replacement found on '+fmt(d)+'. Existing names were kept.';draw();return}
  const upd={};let mv=0;
  S.forEach(i=>{const key=d+'|'+i,nw=best[i];R[key]=nw;if(nw!==old[i]){upd[key]=nw;mv++}});
  const bad=S.filter(i=>!P[best[i]]||iss(best[i],d,i).h.length).map(i=>CN[i]+' '+dn(best[i]));
@@ -136,7 +137,7 @@ async function doExport(kind){ddOpen=false;const ms=pvList();if(!ms.length){note
  draw()}
 function slot(k,v){if(!canEdit||LK[k.slice(0,7)])return;v?R[k]=v:delete R[k];fs.collection('roster').doc('m'+k.slice(0,7)).set({a:{[k]:v?v:FV.delete()},u:Date.now()},{merge:true}).catch(fail);RU[k.slice(0,7)]=Date.now();draw()}
 function pushRoster(added){const by={};Object.keys(added).forEach(k=>{const m=k.slice(0,7);(by[m]=by[m]||{})[k]=added[k]});Object.keys(by).forEach(m=>{RU[m]=Date.now();fs.collection('roster').doc('m'+m).set({a:by[m],u:Date.now()},{merge:true}).catch(fail)})}
-function clearMonth(){if(!canEdit||LK[ym])return;Object.keys(R).filter(k=>k.startsWith(ym)).forEach(k=>delete R[k]);fs.collection('roster').doc('m'+ym).set({a:{},u:Date.now()}).catch(fail);RU[ym]=Date.now();log('Roster','Clear month ('+monLabel(ym)+')');draw()}
+function clearMonth(){if(!canEdit||LK[ym])return;Object.keys(R).filter(k=>k.startsWith(ym)).forEach(k=>delete R[k]);fs.collection('roster').doc('m'+ym).set({a:{},u:Date.now()},{mergeFields:['a','u']}).catch(fail);RU[ym]=Date.now();log('Roster','Clear month ('+monLabel(ym)+')');draw()}
 function login(){note='';auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>{if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request'){note='Sign-in failed ('+e.code+'). Check that this website is in Firebase → Authentication → Authorized domains.';draw()}})}
 /* ---------- Google Sheet (read-only, editors only) ---------- */
 const CLIENT_ID='436484108503-nrfm7luig664frpnaos0iv6fmp9uukon.apps.googleusercontent.com';
@@ -147,7 +148,7 @@ function signIn(){syncErr='';if(!window.google||!google.accounts){syncErr='Googl
  tc.requestAccessToken({prompt:tok?'':'select_account'})}
 /* a new Sheet tab must not wipe earlier months: keep old availability for dates the new tab does not cover, and people missing from it */
 function mergeSheet(old,sh,oldDates){const nd=new Set(sh.__dates||[]);
- Object.keys(old).forEach(id=>{const o=old[id];if(!sh[id]){sh[id]=Object.assign({},o,{o:1000+(o.o||0)});return}
+ Object.keys(old).forEach(id=>{const o=old[id];if(!sh[id]){sh[id]=Object.assign({},o,{ord:1000+(o.ord??o.o??0)});return}
   const keep={};Object.keys(o.avail||{}).forEach(d=>{if(!nd.has(d))keep[d]=o.avail[d]});sh[id].avail=Object.assign(keep,sh[id].avail)});
  return{SH:sh,SD:[...new Set([...(oldDates||[]),...nd])].sort()}}
 async function syncNow(){if(!tok||Date.now()>tokExp){tok=null;signIn();return}syncErr='';draw();
@@ -164,7 +165,7 @@ async function syncNow(){if(!tok||Date.now()>tokExp){tok=null;signIn();return}sy
 /* ---------- merge sheet + saved edits ---------- */
 function rebuild(){P={};new Set([...Object.keys(SH),...Object.keys(DB)]).forEach(id=>{const s=SH[id],d=DB[id]||{};if(!s&&!d.name)return;
  P[id]={sheet:!!s,ord:s?s.ord:null,name:s?s.name:d.name,remarks:d.remarks!=null?d.remarks:(s?s.remarks:''),roles:d.roles||(s?(rolesOk?(RL[id]||[]):s.roles):[]),partner:d.partner||(s?s.partner:[]),avoid:d.avoid||[],max:d.max||3,nth:d.nth||[],avail:Object.assign({},s?s.avail:{},d.ov||{})}})}
-function patch(id,o){if(!canEdit)return;DB[id]=Object.assign({},DB[id],o);fs.collection('people').doc(id).set(clean(DB[id])).catch(fail);rebuild();draw()}
+function patch(id,o){if(!canEdit)return;DB[id]=Object.assign({},DB[id],o);const c=clean(o);fs.collection('people').doc(id).set(c,{mergeFields:Object.keys(c)}).catch(fail);rebuild();draw()}
 /* ---------- rules ---------- */
 function iss(pid,d,i){const p=P[pid],h=[],s=[];if(!p)return{h,s};
  const a=p.avail[d];if(a==='B')h.push('Serving elsewhere');else if(a!=='Y')h.push('Not available');
@@ -178,7 +179,7 @@ function iss(pid,d,i){const p=P[pid],h=[],s=[];if(!p)return{h,s};
 function fillPlan(m){const added={},yr=m.slice(0,4),el=(d,i)=>Object.keys(P).filter(q=>!iss(q,d,i).h.length);
  for(const d of suns(m)){const order=SL.map((_,i)=>i).filter(i=>!at(d,i)).sort((a,b)=>el(d,a).length-el(d,b).length);
   for(const i of order){const c=el(d,i);if(!c.length)continue;
-   const sc=q=>cnt(q,yr)*10-(P[q].partner.some(x=>on(d,x,-1))?5:0)-(Object.keys(P).some(x=>P[x].partner.includes(q)&&on(d,x,-1))?5:0)+(P[q].roles.length)*0.5+Math.random()*3;
+   const sc=q=>cnt(q,yr)*10-(P[q].partner.some(x=>on(d,x,-1))?5:0)-(Object.keys(P).some(x=>P[x].partner.includes(q)&&on(d,x,-1))?5:0)+(P[q].roles.length)*0.5;
    c.sort((a,b)=>sc(a)-sc(b));R[d+'|'+i]=c[0];added[d+'|'+i]=c[0]}}return added}
 function draft(){if(!canEdit||LK[ym])return;const added=fillPlan(ym);pushRoster(added);log('Roster','Auto-filled empty slots ('+monLabel(ym)+')');draw()}
 /* ---------- views ---------- */
@@ -395,7 +396,7 @@ function wantsAction(q){const t=String(q).trim();
  if(/^(please |pls |can you |could you |kindly )?(swap|assign|replace|put|move|set|change|update|clear|lock|unlock|refresh|auto[- ]?fill|fill|rotate)\b/i.test(t))return true;
  return /\b(apply|do it|go ahead|execute|confirm|prepare (the |these |those )?changes?|make (the |these |those )?changes?)\b|帮我(?!检查|查|看|分析|评估|比较|想|解释|算|判断|回答)|请(你)?(帮我)?(改|换|排|填|清|锁|执行|应用)|换成|改成|排到|排成|填满|填好|清空|锁定|解锁|执行|套用|应用|照做|做吧|就这样|开始排/i.test(t)}
 function fixedCommand(q){const t=q.trim();let m;
- if(m=/^(refresh|刷新)\s*(\d{1,2})[\/\-.](\d{1,2})$/i.exec(t))return[{name:'refresh_sunday',args:{date:ym.slice(0,4)+'-'+p2(+m[2])+'-'+p2(+m[3])}}];
+ if(m=/^(refresh|刷新)\s*(\d{1,2})[\/\-.](\d{1,2})$/i.exec(t)){const a=+m[2],b=+m[3],day=b>12&&a<=12?b:a,mon=b>12&&a<=12?a:b;return[{name:'refresh_sunday',args:{date:ym.slice(0,4)+'-'+p2(mon)+'-'+p2(day)}}]}
  if(/^(lock|锁定|锁)$/i.test(t))return[{name:'set_lock',args:{month:ym,locked:true}}];
  if(/^(unlock|解锁)$/i.test(t))return[{name:'set_lock',args:{month:ym,locked:false}}];
  return null}
