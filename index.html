@@ -46,7 +46,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets';
 const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT'];
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-let SH={},DB={},RL={},rolesOk=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',syncAt=null,syncErr='';
+let SH={},SD=[],DB={},RL={},rolesOk=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',syncAt=null,syncErr='';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const A=v=>Array.isArray(v)?v:v?[v]:[];
@@ -84,7 +84,7 @@ function parseSheet(v){const y0=+(((v[0]||[]).join(' ').match(/\d{4}/))||[2026])
  for(let r=3;r<v.length;r++){const row=v[r]||[],nm=(row[0]||'').trim();if(!nm)break;
   const av={};cols.forEach(([j,d])=>{const c=(row[j]||'').trim().toLowerCase();if(c==='yes')av[d]='Y';else if(c==='no')av[d]='N'});
   const rem=(row[rc]||'').trim();out['s'+hash(nm.split(/\s+/)[0])]={name:nm,avail:av,remarks:rem,roles:inferRoles(rem),partner:[],ord:r}}
- Object.keys(out).forEach(id=>out[id].partner=guessPartners(id,out));return out}
+ Object.keys(out).forEach(id=>out[id].partner=guessPartners(id,out));Object.defineProperty(out,'__dates',{value:cols.map(x=>x[1]),enumerable:false});return out}
 /* ---------- Firebase (shared data) ---------- */
 const firebaseConfig={apiKey:"AIzaSyAOqbTsQoYGubByF3PakBIN6VekjM5vjFc",authDomain:"cgc-pnw-roster.firebaseapp.com",projectId:"cgc-pnw-roster",storageBucket:"cgc-pnw-roster.firebasestorage.app",messagingSenderId:"477625768421",appId:"1:477625768421:web:5cff5214c1fefe23dcb70c"};
 const TABS={vocal_main:'Lead',vocal_sub:'Backup',piano:'Piano',drum:'Drum',bass:'Bass',pa:'PA',ppt:'PPT'};
@@ -145,6 +145,11 @@ function signIn(){syncErr='';if(!window.google||!google.accounts){syncErr='Googl
   callback:r=>{if(r.error){syncErr='Sheet sign-in failed ('+r.error+').';draw();return}tok=r.access_token;tokExp=Date.now()+(r.expires_in-60)*1000;syncNow()},
   error_callback:e=>{syncErr=e&&e.type==='popup_closed'?'':'Sheet sign-in failed ('+((e&&e.type)||'error')+').';draw()}});
  tc.requestAccessToken({prompt:tok?'':'select_account'})}
+/* a new Sheet tab must not wipe earlier months: keep old availability for dates the new tab does not cover, and people missing from it */
+function mergeSheet(old,sh,oldDates){const nd=new Set(sh.__dates||[]);
+ Object.keys(old).forEach(id=>{const o=old[id];if(!sh[id]){sh[id]=Object.assign({},o,{o:1000+(o.o||0)});return}
+  const keep={};Object.keys(o.avail||{}).forEach(d=>{if(!nd.has(d))keep[d]=o.avail[d]});sh[id].avail=Object.assign(keep,sh[id].avail)});
+ return{SH:sh,SD:[...new Set([...(oldDates||[]),...nd])].sort()}}
 async function syncNow(){if(!tok||Date.now()>tokExp){tok=null;signIn();return}syncErr='';draw();
  try{const names=Object.keys(TABS),rs=['A1:AH80',...names.map(t=>t+'!A1:A80')],/* no sheet name on the first range = first sheet only */
   url='https://sheets.googleapis.com/v4/spreadsheets/'+SID+'/values:batchGet?majorDimension=ROWS&'+rs.map(r=>'ranges='+encodeURIComponent(r)).join('&'),
@@ -154,8 +159,8 @@ async function syncNow(){if(!tok||Date.now()>tokExp){tok=null;signIn();return}sy
   if(!res.ok)throw new Error(res.status);
   const vr=(await res.json()).valueRanges||[];const sh=parseSheet((vr[0]&&vr[0].values)||[]),m={};
   names.forEach((t,i)=>((vr[i+1]&&vr[i+1].values)||[]).slice(1).forEach(row=>{const cn=((row&&row[0])||'').trim().split(/\s+/)[0];if(!cn)return;const id='s'+hash(cn);(m[id]=m[id]||[]).push(TABS[t])}));
-  SH=sh;RL=m;rolesOk=true;syncAt=new Date();rebuild();
-  fs.collection('sheet').doc('latest').set(clean({SH,RL,rolesOk:true,at:Date.now()})).catch(fail);log(TL[tab],'Sync Sheet');draw()}catch(e){syncErr='Sync failed. Check your connection and the Sheet layout, then try again.';draw()}}
+  const mg=mergeSheet(SH,sh,SD);SH=mg.SH;SD=mg.SD;RL=m;rolesOk=true;syncAt=new Date();rebuild();
+  fs.collection('sheet').doc('latest').set(clean({SH,SD,RL,rolesOk:true,at:Date.now()})).catch(fail);log(TL[tab],'Sync Sheet');draw()}catch(e){syncErr='Sync failed. Check your connection and the Sheet layout, then try again.';draw()}}
 /* ---------- merge sheet + saved edits ---------- */
 function rebuild(){P={};new Set([...Object.keys(SH),...Object.keys(DB)]).forEach(id=>{const s=SH[id],d=DB[id]||{};if(!s&&!d.name)return;
  P[id]={sheet:!!s,ord:s?s.ord:null,name:s?s.name:d.name,remarks:d.remarks!=null?d.remarks:(s?s.remarks:''),roles:d.roles||(s?(rolesOk?(RL[id]||[]):s.roles):[]),partner:d.partner||(s?s.partner:[]),avoid:d.avoid||[],max:d.max||3,nth:d.nth||[],avail:Object.assign({},s?s.avail:{},d.ov||{})}})}
@@ -230,12 +235,13 @@ function draw(){
  if(!user){$('#app').innerHTML=bn+'<section class="empty"><p>Sign in with the Google account your leaders added.</p><div class="bar" style="justify-content:center"><button data-a="login">Sign in with Google</button></div></section>';return}
  if(denied){$('#app').innerHTML=bn+`<section class="empty"><p>No access for <b>${esc(user.email)}</b>.</p><p class="sub">Ask a leader to add this email to the access list.</p><div class="bar" style="justify-content:center"><button data-a="logout">Sign out</button></div></section>`;return}
  const today=curMonth();
- const ms=[...new Set([...Object.values(P).flatMap(p=>Object.keys(p.avail)),...Object.keys(R)].map(k=>k.slice(0,7)).concat(today))].sort();
+ const ms=[...new Set([...Object.values(P).flatMap(p=>Object.keys(p.avail)),...Object.keys(R),...SD].map(k=>k.slice(0,7)).concat(today))].sort();
  if(!ym||!ms.includes(ym))ym=today;
  if(tab==='log'&&!canEdit)tab='roster';
  const mo=ms.map(m=>`<option value="${m}"${m===ym?' selected':''}>${monLabel(m)}</option>`).join('');
  const T=[['roster','Roster'],['avail','Availability'],['people','People'],['preview','Preview']];if(canEdit)T.push(['log','Log']);
- const st=syncErr?syncErr:syncAt?'Sheet synced '+syncAt.toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Sheet not synced yet';
+ const nPeople=Object.keys(SH).length,nAns=Object.values(SH).reduce((a,p)=>a+Object.keys(p.avail||{}).length,0);
+ const st=syncErr?syncErr:syncAt?'Sheet synced '+syncAt.toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(nPeople?' · '+nPeople+' people'+(SD.length?' · '+SD.length+' Sundays':'')+' · '+nAns+' answers'+(nAns?'':' (no Yes/No in the Sheet yet)'):''):'Sheet not synced yet';
  const fsw=h=>`<fieldset${canEdit?'':' disabled'} style="border:0;padding:0;margin:0;min-width:0">${h}</fieldset>`;
  const body=tab==='roster'?fsw(vRoster()):tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog();
  const ae=document.activeElement,keep=ae&&ae.id==='psearch'?[ae.selectionStart,ae.selectionEnd]:null;
@@ -302,7 +308,7 @@ document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a
 /* Real names never leave the browser: people are sent to the AI as random codes (P01, P02, ...). */
 const SLN=['Lead','Backup1','Backup2','Piano','Bass','Drum','PA','PPT'],SLX={Lead:0,Backup1:1,Backup2:2,Piano:3,Bass:4,Drum:5,PA:6,PPT:7};
 /* Firebase AI Logic requires App Check. Paste your reCAPTCHA Enterprise site key here (see README). */
-let APPCHECK_KEY='6LcUxAIuAAAAADMHvO1rMlKHQTjBuoAnfmh_5NIy';
+let APPCHECK_KEY='PASTE_RECAPTCHA_ENTERPRISE_SITE_KEY';
 const SDK='https://www.gstatic.com/firebasejs/12.19.0/';
 /* Reasoning questions use the stronger Flash model. Turning an explicit request into changes uses the cheaper Flash-Lite. None of these need billing (Firebase docs, Oct 2026). */
 const MODELS_ASK=['gemini-3.8-flash','gemini-3.5-flash','gemini-3.5-flash-lite'],MODELS_ACT=['gemini-3.5-flash-lite','gemini-3.5-flash'];
@@ -481,12 +487,12 @@ function chatVis(){if(!CH.root)return;const ok=!!(user&&canEdit&&!denied);CH.fab
 chatInit();
 draw();
 auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};
- if(!u){P={};R={};DB={};SH={};RL={};draw();return}
+ if(!u){P={};R={};DB={};SH={};SD=[];RL={};draw();return}
  const err=e=>{if(e&&e.code==='permission-denied')denied=true;else note='Connection problem. Reload the page.';draw()};
  unsub.push(fs.collection('config').doc('access').onSnapshot(()=>{canEdit=true;startLog();draw()},()=>{canEdit=false;draw()}));
  unsub.push(fs.collection('people').onSnapshot(q=>{denied=false;DB={};q.docs.forEach(d=>DB[d.id]=d.data());rebuild();draw()},err));
  unsub.push(fs.collection('roster').onSnapshot(q=>{R={};RU={};LK={};q.docs.forEach(d=>{const j=d.data();Object.assign(R,j.a||{});RU[d.id.slice(1)]=j.u||0;LK[d.id.slice(1)]=!!j.lk});draw()},err));
  unsub.push(fs.collection('baseline').onSnapshot(q=>{BL={};q.docs.forEach(d=>BL[d.id.slice(1)]=d.data());draw()},()=>{}));
- unsub.push(fs.collection('sheet').doc('latest').onSnapshot(d=>{if(d.exists){const j=d.data();SH=j.SH||{};RL=j.RL||{};rolesOk=!!j.rolesOk;syncAt=j.at?new Date(j.at):null;rebuild();draw()}},()=>{}));
+ unsub.push(fs.collection('sheet').doc('latest').onSnapshot(d=>{if(d.exists){const j=d.data();SH=j.SH||{};SD=j.SD||[];RL=j.RL||{};rolesOk=!!j.rolesOk;syncAt=j.at?new Date(j.at):null;rebuild();draw()}},()=>{}));
  draw()});
 </script></body></html>
