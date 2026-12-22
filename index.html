@@ -1,4 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>PnW Serving Scheduler</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PnW Serving Scheduler</title>
 <style>
 :root{--bg:#f7f6f2;--sf:#fff;--tx:#1f2328;--mu:#6b7078;--bd:#dedbd2;--ac:#3b5bdb;--ok:#2f9e6a;--okb:#dff3e8;--rd:#c92a2a;--rdb:#fde4e4;--wn:#b36b00;--wnb:#fff1d6;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181b;--sf:#202226;--tx:#e8e9ec;--mu:#9a9fa8;--bd:#34373d;--ac:#8ea2ff;--ok:#6fd3a0;--okb:#1e3a2d;--rd:#ff8d8d;--rdb:#432326;--wn:#f0b255;--wnb:#40321a;color-scheme:dark}}
@@ -37,7 +42,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .ch{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--bd)}.cx{margin-left:auto}.cx button,.cq button,.cin button{border:1px solid var(--bd);background:var(--sf);color:var(--tx);border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer}
 .cmsgs{flex:1;overflow-y:auto;padding:10px 12px}.cm{padding:8px 12px;border-radius:12px;margin:6px 0;max-width:92%;white-space:pre-wrap;word-break:break-word}.cu{background:var(--ac);color:#fff;margin-left:auto}.ca{background:var(--bg)}
 .cq{display:flex;gap:6px;padding:6px 12px;flex-wrap:wrap}.cin{display:flex;gap:6px;padding:6px 12px}.cin input{flex:1;min-width:0}.cft{padding:0 12px 8px;margin:0}
-</style></head><body><script src="https://accounts.google.com/gsi/client" async defer></script>
+</style>
+</head>
+<body>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -46,7 +54,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets';
 const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT'];
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-let SH={},SD=[],DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',syncAt=null,syncErr='';
+let SH={},SD=[],DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',syncAt=null,syncErr='';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const A=v=>Array.isArray(v)?v:v?[v]:[];
@@ -55,8 +63,9 @@ const fmt=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short
 function suns(s){const[y,m]=s.split('-').map(Number),o=[],t=new Date(Date.UTC(y,m-1,1));while(t.getUTCDay())t.setUTCDate(t.getUTCDate()+1);while(t.getUTCMonth()==m-1){o.push(t.toISOString().slice(0,10));t.setUTCDate(t.getUTCDate()+7)}return o}
 const at=(d,i)=>R[d+'|'+i];
 const on=(d,p,skip)=>SL.some((_,i)=>i!==skip&&at(d,i)===p);
+const isB2B=(q,d)=>on(add(d,-7),q,-1)||on(add(d,7),q,-1);
 const cnt=(p,pre,sk)=>Object.keys(R).filter(k=>k.startsWith(pre)&&R[k]===p&&k!==sk).length;
-const WIN_DAYS=90,cntWin=(p,m,sk)=>{const lo=add(m+'-01',-WIN_DAYS),hi=m+'-31';return Object.keys(R).filter(k=>{if(k===sk||R[k]!==p)return false;const d=k.slice(0,10);return d>=lo&&d<=hi}).length};
+const WIN_DAYS=90,ROLE_W=6,cntWin=(p,m,sk)=>{const lo=add(m+'-01',-WIN_DAYS),hi=m+'-31';return Object.keys(R).filter(k=>{if(k===sk||R[k]!==p)return false;const d=k.slice(0,10);return d>=lo&&d<=hi}).length};
 const ids=()=>Object.keys(P).sort((a,b)=>{const x=P[a].ord,y=P[b].ord,hx=x!=null,hy=y!=null;if(hx&&hy)return x-y;if(hx!==hy)return hx?-1:1;return P[a].name.localeCompare(P[b].name,'zh')});
 const p2=n=>String(n).padStart(2,'0'),h12=h=>p2(h%12||12),ap=h=>h<12?'am':'pm';
 const fmtDay=t=>{const d=new Date(t);return d.getFullYear()+'/'+p2(d.getMonth()+1)+'/'+p2(d.getDate())};
@@ -65,38 +74,74 @@ const fmtDT=t=>{const d=new Date(t);return fmtDay(t)+' '+h12(d.getHours())+':'+p
 const ord=n=>n+(n%10==1&&n!=11?'st':n%10==2&&n!=12?'nd':n%10==3&&n!=13?'rd':'th');
 const monLabel=m=>MN[+m.slice(5,7)-1]+' '+m.slice(0,4);
 const curMonth=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)};
+const nextMonth=()=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+1);return d.getFullYear()+'-'+p2(d.getMonth()+1)};
 const TL={roster:'Roster',avail:'Availability',people:'People',preview:'Preview',log:'Log'},LB={Y:'Yes',N:'No',B:'Busy','':'blank'};
 const hash=s=>{let h=0;for(const c of s)h=(h*31+c.codePointAt(0))>>>0;return h.toString(36)};
+
 /* ---------- sheet parsing (view only, first sheet) ---------- */
-function inferRoles(t){t=(t||'').replace(/青团\S*/g,'');const T=t.toLowerCase(),r=[];
- if(/领唱/.test(t))r.push('Lead');if(/助唱/.test(t))r.push('Backup');if(/钢琴|司琴|助琴/.test(t))r.push('Piano');
- if(/bass|贝斯/.test(T))r.push('Bass');if(/drum|鼓/.test(T))r.push('Drum');if(/\bpa\b|音响/.test(T))r.push('PA');if(/ppt/.test(T))r.push('PPT');
- return r.length?r:ROLES.slice()}
-function guessPartners(id,out){const t=(out[id].remarks||'').toLowerCase();if(!/安排|排我|一起/.test(t))return[];
- return Object.keys(out).filter(q=>{if(q===id)return false;const tk=out[q].name.split(/\s+/),cn=tk[0],en=tk.slice(1).map(x=>x.toLowerCase());
-  return en.some(x=>x.length>=3&&t.includes(x))||(en.length>=2&&t.includes(en.slice(-2).join('')))||(cn.length>=3&&t.includes(cn.slice(-2)))})}
-function parseSheet(v){const dmRe=/(\d+)\/(\d+)(?:\/(\d{4}))?/,isoRe=/^(\d{4})-(\d{1,2})-(\d{1,2})/,hasDates=r=>(r||[]).slice(1).some(x=>isoRe.test(String(x||'').trim())||dmRe.test(String(x||'').trim()));
- const shifted=!hasDates(v[1])&&hasDates(v[0]),dr=shifted?(v[0]||[]):(v[1]||[]),wr=shifted?(v[0]||[]):(v[2]||[]),r0=shifted?1:3;
- const y0=+(((v[0]||[]).join(' ').match(/\b(20\d{2})\b/))||[new Date().getFullYear()])[0];
- let rc=[wr,dr,v[0]||[]].map(r=>r.findIndex(x=>/remark/i.test(x||''))).find(i=>i>=0);if(rc==null)rc=Math.max(dr.length,wr.length);
- let y=y0,last=0;const cols=[];
- for(let j=1;j<rc;j++){const ds=String(dr[j]||'').trim(),ws=String(wr[j]||'').trim(),im=isoRe.exec(ds);
-  if(im){const d=`${im[1]}-${String(+im[2]).padStart(2,'0')}-${String(+im[3]).padStart(2,'0')}`,dt=new Date(d+'T00:00:00Z');
-   if(!isNaN(dt)&&dt.toISOString().slice(0,10)===d&&dt.getUTCDay()===0)cols.push([j,d]);continue}
-  const m=dmRe.exec(ds);if(!m)continue;const day=+m[1],mo=+m[2];if(m[3])y=+m[3];else if(mo<last)y++;last=mo;
-  if(/sun/i.test(ws||ds)){const d=y+'-'+String(mo).padStart(2,'0')+'-'+String(day).padStart(2,'0'),dt=new Date(d+'T00:00:00Z');
-   if(!isNaN(dt)&&dt.toISOString().slice(0,10)===d)cols.push([j,d])}}
- if(!cols.length)throw new Error('no dates');
- const out={};
- for(let r=r0;r<v.length;r++){const row=v[r]||[],nm=String(row[0]||'').trim();if(!nm||/^(yes|no|total|count|sum|yes\s*\/\s*no)\s*:?$/i.test(nm)||/^\d+(\.\d+)?$/.test(nm))break;
-  const av={};cols.forEach(([j,d])=>{const c=String(row[j]||'').trim().toLowerCase();if(c==='yes')av[d]='Y';else if(c==='no')av[d]='N'});
-  const rem=String(row[rc]||'').trim();out['s'+hash(nm.split(/\s+/)[0])]={name:nm,avail:av,remarks:rem,roles:inferRoles(rem),partner:[],ord:r}}
- Object.keys(out).forEach(id=>out[id].partner=guessPartners(id,out));Object.defineProperty(out,'__dates',{value:cols.map(x=>x[1]),enumerable:false});return out}
+function inferRoles(t){
+  t=(t||'').replace(/青团\S*/g,'');
+  const T=t.toLowerCase(),r=[];
+  if(/领唱/.test(t))r.push('Lead');
+  if(/助唱/.test(t))r.push('Backup');
+  if(/钢琴|司琴|助琴/.test(t))r.push('Piano');
+  if(/bass|贝斯/.test(T))r.push('Bass');
+  if(/drum|鼓/.test(T))r.push('Drum');
+  if(/\bpa\b|音响/.test(T))r.push('PA');
+  if(/ppt/.test(T))r.push('PPT');
+  return r.length?r:ROLES.slice();
+}
+function guessPartners(id,out){
+  const t=(out[id].remarks||'').toLowerCase();
+  if(!/安排|排我|一起/.test(t))return[];
+  return Object.keys(out).filter(q=>{
+    if(q===id)return false;
+    const tk=out[q].name.split(/\s+/),cn=tk[0],en=tk.slice(1).map(x=>x.toLowerCase());
+    return en.some(x=>x.length>=3&&t.includes(x))||(en.length>=2&&t.includes(en.slice(-2).join('')))||(cn.length>=3&&t.includes(cn.slice(-2)));
+  });
+}
+function parseSheet(v){
+  const dmRe=/(\d+)\/(\d+)(?:\/(\d{4}))?/,isoRe=/^(\d{4})-(\d{1,2})-(\d{1,2})/,hasDates=r=>(r||[]).slice(1).some(x=>isoRe.test(String(x||'').trim())||dmRe.test(String(x||'').trim()));
+  const shifted=!hasDates(v[1])&&hasDates(v[0]),dr=shifted?(v[0]||[]):(v[1]||[]),wr=shifted?(v[0]||[]):(v[2]||[]),r0=shifted?1:3;
+  const y0=+(((v[0]||[]).join(' ').match(/\b(20\d{2})\b/))||[new Date().getFullYear()])[0];
+  let rc=[wr,dr,v[0]||[]].map(r=>r.findIndex(x=>/remark/i.test(x||''))).find(i=>i>=0);
+  if(rc==null)rc=Math.max(dr.length,wr.length);
+  let y=y0,last=0;
+  const cols=[];
+  for(let j=1;j<rc;j++){
+    const ds=String(dr[j]||'').trim(),ws=String(wr[j]||'').trim(),im=isoRe.exec(ds);
+    if(im){
+      const d=`${im[1]}-${String(+im[2]).padStart(2,'0')}-${String(+im[3]).padStart(2,'0')}`,dt=new Date(d+'T00:00:00Z');
+      if(!isNaN(dt)&&dt.toISOString().slice(0,10)===d&&dt.getUTCDay()===0)cols.push([j,d]);
+      continue;
+    }
+    const m=dmRe.exec(ds);if(!m)continue;
+    const day=+m[1],mo=+m[2];if(m[3])y=+m[3];else if(mo<last)y++;last=mo;
+    if(/sun/i.test(ws||ds)){
+      const d=y+'-'+String(mo).padStart(2,'0')+'-'+String(day).padStart(2,'0'),dt=new Date(d+'T00:00:00Z');
+      if(!isNaN(dt)&&dt.toISOString().slice(0,10)===d)cols.push([j,d]);
+    }
+  }
+  if(!cols.length)throw new Error('no dates');
+  const out={};
+  for(let r=r0;r<v.length;r++){
+    const row=v[r]||[],nm=String(row[0]||'').trim();
+    if(!nm||/^(yes|no|total|count|sum|yes\s*\/\s*no)\s*:?$/i.test(nm)||/^\d+(\.\d+)?$/.test(nm))break;
+    const av={};cols.forEach(([j,d])=>{const c=String(row[j]||'').trim().toLowerCase();if(c==='yes')av[d]='Y';else if(c==='no')av[d]='N'});
+    const rem=String(row[rc]||'').trim();
+    out['s'+hash(nm.split(/\s+/)[0])]={name:nm,avail:av,remarks:rem,roles:inferRoles(rem),partner:[],ord:r};
+  }
+  Object.keys(out).forEach(id=>out[id].partner=guessPartners(id,out));
+  Object.defineProperty(out,'__dates',{value:cols.map(x=>x[1]),enumerable:false});
+  return out;
+}
+
 /* ---------- Firebase (shared data) ---------- */
 const firebaseConfig={apiKey:"AIzaSyAOqbTsQoYGubByF3PakBIN6VekjM5vjFc",authDomain:"cgc-pnw-roster.firebaseapp.com",projectId:"cgc-pnw-roster",storageBucket:"cgc-pnw-roster.firebasestorage.app",messagingSenderId:"477625768421",appId:"1:477625768421:web:5cff5214c1fefe23dcb70c"};
 const TABS={vocal_main:'Lead',vocal_sub:'Backup',piano:'Piano',drum:'Drum',bass:'Bass',pa:'PA',ppt:'PPT'};
 let user=null,canEdit=false,denied=false,authReady=false,unsub=[],RU={},LK={},BL={},LG=[],logOpen=new Set(),pvSel=null,pvVer={},showCh=false,ddOpen=false,pq='',pqRaw='',logOn=false;
-firebase.initializeApp(firebaseConfig);const auth=firebase.auth(),fs=firebase.firestore(),FV=firebase.firestore.FieldValue;
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),fs=firebase.firestore(),FV=firebase.firestore.FieldValue;
 const clean=o=>JSON.parse(JSON.stringify(o));
 const fail=()=>{note='Couldn’t save. You may not have edit access, or you are offline.';draw()};
 const uid=()=>user&&user.email?user.email.split('@')[0]:'unknown';
@@ -104,241 +149,583 @@ function log(tabName,msg){if(!canEdit)return;fs.collection('logs').add({t:Date.n
 function startLog(){if(logOn)return;logOn=true;unsub.push(fs.collection('logs').orderBy('t','desc').limit(500).onSnapshot(q=>{LG=q.docs.map(d=>d.data());draw()},()=>{}))}
 const pvList=()=>(pvSel||[curMonth()]).slice().sort();
 function dlBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
-function refreshDay(d){if(!canEdit||LK[d.slice(0,7)])return;
- const mo=d.slice(0,7),old=SL.map((_,i)=>at(d,i)||''),S=SL.map((_,i)=>i).filter(i=>old[i]);   /* only slots that already have a name */
- if(!S.length){note='Nothing to refresh on '+fmt(d)+'. No names are selected.';draw();return}
- SL.forEach((_,i)=>{delete R[d+'|'+i]});
- const pids=Object.keys(P),base={};pids.forEach(q=>base[q]=cntWin(q,mo));
- const el={},elS={};S.forEach(i=>{el[i]=pids.filter(q=>!iss(q,d,i).h.length);elS[i]=new Set(el[i])});
- const avoid=(a,b)=>P[a]&&P[b]&&(P[a].avoid.includes(b)||P[b].avoid.includes(a)),order=S.slice().sort((a,b)=>el[a].length-el[b].length||a-b);
- const cur={};let best=null,bestV=-1,bestOk=-1,nodes=0,done=false;
- const val=()=>{let v=0,k=0,pb=0,fa=0;const st=new Set(S.map(i=>cur[i]));
-  S.forEach(i=>{const q=cur[i];if(elS[i].has(q))v++;if(q===old[i])k++;fa+=base[q]||0;if(P[q])P[q].partner.forEach(x=>{if(st.has(x))pb++})});return v*10000+k*500+pb*40-fa};
- const go=(k,okc)=>{if(done||++nodes>40000||okc+order.length-k<bestOk)return;
-  if(k===order.length){const v=val();if(v>bestV){bestV=v;best=Object.assign({},cur);bestOk=okc;if(v>=S.length*10500)done=true}return}
-  const i=order[k],used=Object.values(cur),c=el[i].filter(q=>!used.includes(q)&&!used.some(u=>avoid(q,u)));
-  c.sort((a,b)=>((b===old[i])-(a===old[i]))||base[a]-base[b]||a.localeCompare(b));
-  for(const q of c){cur[i]=q;go(k+1,okc+1);if(done||nodes>40000)break}
-  if(!c.includes(old[i])&&!used.includes(old[i])){cur[i]=old[i];go(k+1,okc)}   /* nobody valid left: keep the name that was there */
-  delete cur[i]};
- go(0,0);
- if(!best){S.forEach(i=>{R[d+'|'+i]=old[i]});note='No valid replacement found on '+fmt(d)+'. Existing names were kept.';draw();return}
- const upd={};let mv=0;
- S.forEach(i=>{const key=d+'|'+i,nw=best[i];R[key]=nw;if(nw!==old[i]){upd[key]=nw;mv++}});
- const bad=S.filter(i=>!P[best[i]]||iss(best[i],d,i).h.length).map(i=>CN[i]+' '+dn(best[i]));
- if(mv){fs.collection('roster').doc('m'+mo).set({a:upd,u:Date.now()},{merge:true}).catch(fail);RU[mo]=Date.now();
-  log('Roster','Refreshed '+ord(+d.slice(8))+' - switched '+mv+' slot(s), '+bad.length+' still can’t serve ('+monLabel(mo)+')')}
- note=bad.length?'No one else is available to replace: '+bad.join(', ')+'. Their names were kept.':(mv?'':'Nothing to change on '+fmt(d)+'. Everyone selected can still serve.');
- draw()}
+
+function refreshDay(d){
+  if(!canEdit||LK[d.slice(0,7)])return;
+  const mo=d.slice(0,7),old=SL.map((_,i)=>at(d,i)||''),S=SL.map((_,i)=>i).filter(i=>old[i]); /* only slots that already have a name */
+  if(!S.length){note='Nothing to refresh on '+fmt(d)+'. No names are selected.';draw();return}
+  SL.forEach((_,i)=>{delete R[d+'|'+i]});
+  const pids=Object.keys(P),base={};pids.forEach(q=>base[q]=cntWin(q,mo));
+  const elStrict={},elB2B={},tierMap={};
+  S.forEach(i=>{
+    elStrict[i]=pids.filter(q=>!iss(q,d,i).h.length);
+    const sSet=new Set(elStrict[i]);
+    elB2B[i]=pids.filter(q=>!sSet.has(q)&&!iss(q,d,i,true).h.length);
+    tierMap[i]={};
+    elStrict[i].forEach(q=>tierMap[i][q]=2);
+    elB2B[i].forEach(q=>tierMap[i][q]=1);
+  });
+  const avoid=(a,b)=>P[a]&&P[b]&&(P[a].avoid.includes(b)||P[b].avoid.includes(a));
+  const order=S.slice().sort((a,b)=>(elStrict[a].length+elB2B[a].length)-(elStrict[b].length+elB2B[b].length)||a-b);
+  const cur={};let best=null,bestV=-1,bestTier=-1,nodes=0,done=false;
+  const val=()=>{let ts=0,k=0,pb=0,fa=0;const st=new Set(S.map(i=>cur[i]));S.forEach(i=>{const q=cur[i];ts+=tierMap[i][q]||0;if(q===old[i])k++;fa+=base[q]||0;if(P[q])P[q].partner.forEach(x=>{if(st.has(x))pb++})});return ts*100000+k*5000+pb*40-fa};
+  const go=(k,tsum)=>{
+    if(done||++nodes>40000||tsum+(order.length-k)*2<bestTier)return;
+    if(k===order.length){const v=val();if(v>bestV){bestV=v;best=Object.assign({},cur);bestTier=tsum;if(tsum===S.length*2&&v>=S.length*205000)done=true}return}
+    const i=order[k],used=Object.values(cur);
+    const c1=elStrict[i].filter(q=>!used.includes(q)&&!used.some(u=>avoid(q,u))).sort((a,b)=>((b===old[i])-(a===old[i]))||base[a]-base[b]||a.localeCompare(b));
+    for(const q of c1){cur[i]=q;go(k+1,tsum+2);if(done||nodes>40000)break}
+    const c2=elB2B[i].filter(q=>!used.includes(q)&&!used.some(u=>avoid(q,u))).sort((a,b)=>((b===old[i])-(a===old[i]))||base[a]-base[b]||a.localeCompare(b));
+    for(const q of c2){if(done||nodes>40000)break;cur[i]=q;go(k+1,tsum+1)}
+    if(!c1.includes(old[i])&&!c2.includes(old[i])&&!used.includes(old[i])){cur[i]=old[i];go(k+1,tsum)} /* nobody valid left: keep the name that was there */
+    delete cur[i];
+  };
+  go(0,0);
+  if(!best){S.forEach(i=>{R[d+'|'+i]=old[i]});note='No valid replacement found on '+fmt(d)+'. Existing names were kept.';draw();return}
+  const upd={};let mv=0;
+  S.forEach(i=>{const key=d+'|'+i,nw=best[i];R[key]=nw;if(nw!==old[i]){upd[key]=nw;mv++}});
+  const bad=S.filter(i=>!P[best[i]]||iss(best[i],d,i,true).h.length).map(i=>CN[i]+' '+dn(best[i]));
+  const b2bOnly=S.filter(i=>P[best[i]]&&!iss(best[i],d,i,true).h.length&&iss(best[i],d,i).h.length).map(i=>CN[i]+' '+dn(best[i]));
+  if(mv){
+    fs.collection('roster').doc('m'+mo).set({a:upd,u:Date.now()},{merge:true}).catch(fail);
+    RU[mo]=Date.now();
+    log('Roster','Refreshed '+ord(+d.slice(8))+' - switched '+mv+' slot(s)'+(b2bOnly.length?', '+b2bOnly.length+' back-to-back fallback':'')+', '+bad.length+' still can’t serve ('+monLabel(mo)+')');
+  }
+  const msgs=[];
+  if(bad.length)msgs.push('No one else is available to replace: '+bad.join(', ')+'. Their names were kept.');
+  if(b2bOnly.length)msgs.push('Back-to-back Sunday fallback used (no one else available): '+b2bOnly.join(', ')+'.');
+  note=msgs.length?msgs.join(' '):(mv?'':'Nothing to change on '+fmt(d)+'. Everyone selected can still serve.');
+  draw();
+}
+
 function toggleLock(){if(!canEdit)return;LK[ym]=!LK[ym];fs.collection('roster').doc('m'+ym).set({lk:!!LK[ym]},{merge:true}).catch(fail);log('Roster',(LK[ym]?'Locked':'Unlocked')+' month ('+monLabel(ym)+')');draw()}
-async function doExport(kind){ddOpen=false;const ms=pvList();if(!ms.length){note='Pick at least one month.';draw();return}
- const cv=sheetCanvas(ms,showCh);
- try{if(kind==='pdf')dlBlob(await makePdf(cv),'PnW-schedule.pdf');else dlBlob(await new Promise(r=>cv.toBlob(r,'image/jpeg',.93)),'PnW-schedule.jpg')}catch(x){note='Couldn’t create the file.';draw();return}
- if(canEdit){const labs=[];ms.forEach(m=>{const sel=pvVer[m]||'latest',vl=verList(m),nums=vNums(m),last=nums[nums.length-1];
-   if(sel!=='latest'&&vl[sel]){labs.push(monLabel(m)+' v'+sel);return}
-   if(last&&!monthEdited(m,vl[last].a)){labs.push(monLabel(m)+' v'+last);return}   /* nothing new since the last export */
-   const n=(last||0)+1,at=Date.now(),vers=BL[m]&&BL[m].vers?{}:Object.assign({},vl);vers[n]={a:liveMonth(m),at};
-   fs.collection('baseline').doc('m'+m).set({v:n,at,vers},{merge:true}).catch(fail);delete pvVer[m];labs.push(monLabel(m)+' v'+n)});
-  log('Preview','Exported as '+kind.toUpperCase()+' ('+labs.join(', ')+')')}
- draw()}
+
+async function doExport(kind){
+  ddOpen=false;const ms=pvList();if(!ms.length){note='Pick at least one month.';draw();return}
+  const cv=sheetCanvas(ms,showCh);
+  try{if(kind==='pdf')dlBlob(await makePdf(cv),'PnW-schedule.pdf');else dlBlob(await new Promise(r=>cv.toBlob(r,'image/jpeg',.93)),'PnW-schedule.jpg')}
+  catch(x){note='Couldn’t create the file.';draw();return}
+  if(canEdit){
+    const labs=[];
+    ms.forEach(m=>{
+      const sel=pvVer[m]||'latest',vl=verList(m),nums=vNums(m),last=nums[nums.length-1];
+      if(sel!=='latest'&&vl[sel]){labs.push(monLabel(m)+' v'+sel);return}
+      if(last&&!monthEdited(m,vl[last].a)){labs.push(monLabel(m)+' v'+last);return} /* nothing new since the last export */
+      const n=(last||0)+1,at=Date.now(),vers=BL[m]&&BL[m].vers?{}:Object.assign({},vl);vers[n]={a:liveMonth(m),at};
+      fs.collection('baseline').doc('m'+m).set({v:n,at,vers},{merge:true}).catch(fail);delete pvVer[m];labs.push(monLabel(m)+' v'+n);
+    });
+    log('Preview','Exported as '+kind.toUpperCase()+' ('+labs.join(', ')+')');
+  }
+  draw();
+}
+
+async function exportBackup(){
+  if(!canEdit||bakBusy)return;bakBusy=true;draw();
+  try{
+    const col=async name=>{const q=await fs.collection(name).get();const o={};q.docs.forEach(d=>o[d.id]=d.data());return o};
+    const[people,roster,baseline,sheetDoc,logsQ]=await Promise.all([
+      col('people'),col('roster'),col('baseline'),
+      fs.collection('sheet').doc('latest').get(),
+      fs.collection('logs').orderBy('t','desc').get()
+    ]);
+    const data={
+      app:'PnW Serving Scheduler',
+      project:(fs.app&&fs.app.options&&fs.app.options.projectId)||'',
+      schemaVersion:1,
+      exportedAt:new Date().toISOString(),
+      exportedBy:(user&&user.email)||'',
+      collections:{
+        people,roster,baseline,
+        sheet:sheetDoc.exists?{latest:sheetDoc.data()}:{},
+        logs:logsQ.docs.map(d=>Object.assign({id:d.id},d.data()))
+      }
+    };
+    const now=new Date(),stamp=fmtDay(now).replace(/\//g,'-')+'-'+p2(now.getHours())+p2(now.getMinutes());
+    const fn='PnW-backup-'+stamp+'.json',blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+    dlBlob(blob,fn);
+    log('Roster','Exported JSON backup ('+fn+')');
+    note='Backup downloaded ('+fn+').';
+  }catch(e){note='Couldn’t create JSON backup. Check your connection and try again.'}
+  finally{bakBusy=false;draw()}
+}
+
 function slot(k,v){if(!canEdit||LK[k.slice(0,7)])return;v?R[k]=v:delete R[k];fs.collection('roster').doc('m'+k.slice(0,7)).set({a:{[k]:v?v:FV.delete()},u:Date.now()},{merge:true}).catch(fail);RU[k.slice(0,7)]=Date.now();draw()}
 function pushRoster(added){const by={};Object.keys(added).forEach(k=>{const m=k.slice(0,7);(by[m]=by[m]||{})[k]=added[k]});Object.keys(by).forEach(m=>{RU[m]=Date.now();fs.collection('roster').doc('m'+m).set({a:by[m],u:Date.now()},{merge:true}).catch(fail)})}
 function clearMonth(){if(!canEdit||LK[ym])return;Object.keys(R).filter(k=>k.startsWith(ym)).forEach(k=>delete R[k]);fs.collection('roster').doc('m'+ym).set({a:{},u:Date.now()},{mergeFields:['a','u']}).catch(fail);RU[ym]=Date.now();log('Roster','Clear month ('+monLabel(ym)+')');draw()}
 function login(){note='';auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>{if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request'){note='Sign-in failed ('+e.code+'). Check that this website is in Firebase → Authentication → Authorized domains.';draw()}})}
+
 /* ---------- Google Sheet (read-only, editors only) ---------- */
 const CLIENT_ID='436484108503-nrfm7luig664frpnaos0iv6fmp9uukon.apps.googleusercontent.com';
-function signIn(){syncErr='';if(!window.google||!google.accounts){syncErr='Google script didn’t load. Check your connection.';draw();return}
- if(!tc)tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:'https://www.googleapis.com/auth/spreadsheets.readonly',hint:user&&user.email,
-  callback:r=>{if(r.error){syncErr='Sheet sign-in failed ('+r.error+').';draw();return}tok=r.access_token;tokExp=Date.now()+(r.expires_in-60)*1000;syncNow()},
-  error_callback:e=>{syncErr=e&&e.type==='popup_closed'?'':'Sheet sign-in failed ('+((e&&e.type)||'error')+').';draw()}});
- tc.requestAccessToken({prompt:tok?'':'select_account'})}
+function signIn(){
+  syncErr='';
+  if(!window.google||!google.accounts){syncErr='Google script didn’t load. Check your connection.';draw();return}
+  if(!tc)tc=google.accounts.oauth2.initTokenClient({
+    client_id:CLIENT_ID,
+    scope:'https://www.googleapis.com/auth/spreadsheets.readonly',
+    hint:user&&user.email,
+    callback:r=>{if(r.error){syncErr='Sheet sign-in failed ('+r.error+').';draw();return}tok=r.access_token;tokExp=Date.now()+(r.expires_in-60)*1000;syncNow()},
+    error_callback:e=>{syncErr=e&&e.type==='popup_closed'?'':'Sheet sign-in failed ('+((e&&e.type)||'error')+').';draw()}
+  });
+  tc.requestAccessToken({prompt:tok?'':'select_account'});
+}
+
 /* a new Sheet tab must not wipe earlier months: keep old availability for dates the new tab does not cover, and people missing from it */
-function mergeSheet(old,sh,oldDates){const nd=new Set(sh.__dates||[]);
- Object.keys(old).forEach(id=>{const o=old[id];if(!sh[id]){const prev=o.ord??o.o??0;sh[id]=Object.assign({},o,{ord:prev>=1000?prev:1000+prev});return}
-  const keep={};Object.keys(o.avail||{}).forEach(d=>{if(!nd.has(d))keep[d]=o.avail[d]});sh[id].avail=Object.assign(keep,sh[id].avail)});
- return{SH:sh,SD:[...new Set([...(oldDates||[]),...nd])].sort()}}
+function mergeSheet(old,sh,oldDates){
+  const nd=new Set(sh.__dates||[]);
+  Object.keys(old).forEach(id=>{
+    const o=old[id];
+    if(!sh[id]){const prev=o.ord??o.o??0;sh[id]=Object.assign({},o,{ord:prev>=1000?prev:1000+prev});return}
+    const keep={};Object.keys(o.avail||{}).forEach(d=>{if(!nd.has(d))keep[d]=o.avail[d]});
+    sh[id].avail=Object.assign(keep,sh[id].avail);
+  });
+  return{SH:sh,SD:[...new Set([...(oldDates||[]),...nd])].sort()};
+}
 const qTab=t=>"'"+String(t).replace(/'/g,"''")+"'";
-async function syncNow(){if(!tok||Date.now()>tokExp){tok=null;signIn();return}syncErr='';syncBusy=true;draw();
- try{const res=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+SID+'?fields=sheets.properties(title,index,hidden)',{headers:{Authorization:'Bearer '+tok}});
-  if(res.status===401){tok=null;syncBusy=false;syncErr='Session expired. Press Sync Sheet again.';draw();return}
-  if(res.status===403||res.status===404){syncBusy=false;syncErr='This Google account can’t open the Sheet.';draw();return}
-  if(!res.ok)throw new Error(res.status);
-  const all=((await res.json()).sheets||[]).map(s=>s.properties).filter(p=>p&&p.title).sort((a,b)=>(a.index||0)-(b.index||0));
-  const titles=new Set(all.map(p=>p.title));
-  sheetRoleTabs=Object.keys(TABS).filter(t=>titles.has(t));
-  missingRoles=Object.keys(TABS).filter(t=>!titles.has(t));
-  sheetTabs=all.filter(p=>!TABS[p.title]).sort((a,b)=>(!!a.hidden-!!b.hidden)||(a.index||0)-(b.index||0));
-  if(!sheetTabs.length){syncBusy=false;syncErr='No schedule tabs found in the Sheet.';draw();return}
-  if(!sheetTabs.some(p=>p.title===pickTab))pickTab=sheetTabs.some(p=>p.title===lastTab)?lastTab:sheetTabs[0].title;
-  pickOpen=true;syncBusy=false;draw()}catch(e){syncBusy=false;syncErr='Couldn’t load Sheet tab list. Check your connection and try again.';draw()}}
-async function syncGo(){const selEl=document.getElementById('stab');if(selEl&&selEl.value)pickTab=selEl.value;
- const t=pickTab;if(!t)return;if(!tok||Date.now()>tokExp){tok=null;signIn();return}syncErr='';syncBusy=true;draw();
- try{const rTabs=sheetRoleTabs,rs=[qTab(t)+'!A1:AH80',...rTabs.map(n=>qTab(n)+'!A1:A80')],
-  url='https://sheets.googleapis.com/v4/spreadsheets/'+SID+'/values:batchGet?majorDimension=ROWS&'+rs.map(r=>'ranges='+encodeURIComponent(r)).join('&'),
-  res=await fetch(url,{headers:{Authorization:'Bearer '+tok}});
-  if(res.status===401){tok=null;syncBusy=false;syncErr='Session expired. Press Sync Sheet again.';draw();return}
-  if(res.status===403||res.status===404){syncBusy=false;syncErr='This Google account can’t open the Sheet.';draw();return}
-  if(!res.ok)throw new Error(res.status);
-  const vr=(await res.json()).valueRanges||[];let sh;
-  try{sh=parseSheet((vr[0]&&vr[0].values)||[])}catch(pe){syncBusy=false;pickOpen=true;syncErr=pe&&pe.message==='no dates'?'Tab “'+t+'” has no Sunday dates (expected dd/mm + Sun, dd/mm/Sun, or YYYY-MM-DD). Pick another tab.':'Couldn’t parse tab “'+t+'”. Pick another tab.';draw();return}
-  const mg=mergeSheet(SH,sh,SD);SH=mg.SH;SD=mg.SD;
-  if(rTabs.length){const m={},miss=new Set(missingRoles.map(n=>TABS[n]));
-   if(miss.size)Object.keys(RL).forEach(id=>{const keep=(RL[id]||[]).filter(r=>miss.has(r));if(keep.length)m[id]=keep});
-   rTabs.forEach((n,i)=>((vr[i+1]&&vr[i+1].values)||[]).slice(1).forEach(row=>{const cn=((row&&row[0])||'').trim().split(/\s+/)[0];if(!cn)return;const id='s'+hash(cn),arr=(m[id]=m[id]||[]);if(!arr.includes(TABS[n]))arr.push(TABS[n])}));
-   RL=m;rolesOk=true}
-  lastTab=t;syncAt=new Date();pickOpen=false;syncBusy=false;rebuild();
-  if(missingRoles.length)note='Synced “'+t+'”, but missing role tab(s): '+missingRoles.join(', ')+' — kept previous roles for those tab(s).';else if(/^Synced /.test(note))note='';
-  fs.collection('sheet').doc('latest').set(clean({SH,SD,RL,rolesOk,tab:t,at:Date.now()})).catch(fail);log(TL[tab],'Sync Sheet ('+t+')');draw()}catch(e){syncBusy=false;syncErr='Sync failed. Check your connection and the Sheet layout, then try again.';draw()}}
+
+async function syncNow(){
+  if(!tok||Date.now()>tokExp){tok=null;signIn();return}
+  syncErr='';syncBusy=true;draw();
+  try{
+    const res=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+SID+'?fields=sheets.properties(title,index,hidden)',{headers:{Authorization:'Bearer '+tok}});
+    if(res.status===401){tok=null;syncBusy=false;syncErr='Session expired. Press Sync Sheet again.';draw();return}
+    if(res.status===403||res.status===404){syncBusy=false;syncErr='This Google account can’t open the Sheet.';draw();return}
+    if(!res.ok)throw new Error(res.status);
+    const all=((await res.json()).sheets||[]).map(s=>s.properties).filter(p=>p&&p.title).sort((a,b)=>(a.index||0)-(b.index||0));
+    const titles=new Set(all.map(p=>p.title));
+    sheetRoleTabs=Object.keys(TABS).filter(t=>titles.has(t));
+    missingRoles=Object.keys(TABS).filter(t=>!titles.has(t));
+    sheetTabs=all.filter(p=>!TABS[p.title]).sort((a,b)=>(!!a.hidden-!!b.hidden)||(a.index||0)-(b.index||0));
+    if(!sheetTabs.length){syncBusy=false;syncErr='No schedule tabs found in the Sheet.';draw();return}
+    if(!sheetTabs.some(p=>p.title===pickTab))pickTab=sheetTabs.some(p=>p.title===lastTab)?lastTab:sheetTabs[0].title;
+    pickOpen=true;syncBusy=false;draw();
+  }catch(e){syncBusy=false;syncErr='Couldn’t load Sheet tab list. Check your connection and try again.';draw()}
+}
+
+async function syncGo(){
+  const selEl=document.getElementById('stab');if(selEl&&selEl.value)pickTab=selEl.value;
+  const t=pickTab;if(!t)return;
+  if(!tok||Date.now()>tokExp){tok=null;signIn();return}
+  syncErr='';syncBusy=true;draw();
+  try{
+    const rTabs=sheetRoleTabs,rs=[qTab(t)+'!A1:AH80',...rTabs.map(n=>qTab(n)+'!A1:A80')],
+      url='https://sheets.googleapis.com/v4/spreadsheets/'+SID+'/values:batchGet?majorDimension=ROWS&'+rs.map(r=>'ranges='+encodeURIComponent(r)).join('&'),
+      res=await fetch(url,{headers:{Authorization:'Bearer '+tok}});
+    if(res.status===401){tok=null;syncBusy=false;syncErr='Session expired. Press Sync Sheet again.';draw();return}
+    if(res.status===403||res.status===404){syncBusy=false;syncErr='This Google account can’t open the Sheet.';draw();return}
+    if(!res.ok)throw new Error(res.status);
+    const vr=(await res.json()).valueRanges||[];let sh;
+    try{sh=parseSheet((vr[0]&&vr[0].values)||[])}
+    catch(pe){syncBusy=false;pickOpen=true;syncErr=pe&&pe.message==='no dates'?'Tab “'+t+'” has no Sunday dates (expected dd/mm + Sun, dd/mm/Sun, or YYYY-MM-DD). Pick another tab.':'Couldn’t parse tab “'+t+'”. Pick another tab.';draw();return}
+    const mg=mergeSheet(SH,sh,SD);SH=mg.SH;SD=mg.SD;
+    if(rTabs.length){
+      const m={},miss=new Set(missingRoles.map(n=>TABS[n]));
+      if(miss.size)Object.keys(RL).forEach(id=>{const keep=(RL[id]||[]).filter(r=>miss.has(r));if(keep.length)m[id]=keep});
+      rTabs.forEach((n,i)=>((vr[i+1]&&vr[i+1].values)||[]).slice(1).forEach(row=>{const cn=((row&&row[0])||'').trim().split(/\s+/)[0];if(!cn)return;const id='s'+hash(cn),arr=(m[id]=m[id]||[]);if(!arr.includes(TABS[n]))arr.push(TABS[n])}));
+      RL=m;rolesOk=true;
+    }
+    lastTab=t;syncAt=new Date();pickOpen=false;syncBusy=false;rebuild();
+    if(missingRoles.length)note='Synced “'+t+'”, but missing role tab(s): '+missingRoles.join(', ')+' — kept previous roles for those tab(s).';
+    else if(/^Synced /.test(note))note='';
+    fs.collection('sheet').doc('latest').set(clean({SH,SD,RL,rolesOk,tab:t,at:Date.now()})).catch(fail);
+    log(TL[tab],'Sync Sheet ('+t+')');draw();
+  }catch(e){syncBusy=false;syncErr='Sync failed. Check your connection and the Sheet layout, then try again.';draw()}
+}
+
 /* ---------- merge sheet + saved edits ---------- */
-function rebuild(){P={};new Set([...Object.keys(SH),...Object.keys(DB)]).forEach(id=>{const s=SH[id],d=DB[id]||{};if(!s&&!d.name)return;
- P[id]={sheet:!!s,ord:s?s.ord:null,name:s?s.name:d.name,remarks:d.remarks!=null?d.remarks:(s?s.remarks:''),roles:d.roles||(s?(rolesOk?(RL[id]||[]):s.roles):[]),partner:d.partner||(s?s.partner:[]),avoid:d.avoid||[],max:d.max||3,nth:d.nth||[],avail:Object.assign({},s?s.avail:{},d.ov||{})}})}
+function rebuild(){
+  P={};
+  new Set([...Object.keys(SH),...Object.keys(DB)]).forEach(id=>{
+    const s=SH[id],d=DB[id]||{};if(!s&&!d.name)return;
+    P[id]={sheet:!!s,ord:s?s.ord:null,name:s?s.name:d.name,remarks:d.remarks!=null?d.remarks:(s?s.remarks:''),roles:d.roles||(s?(rolesOk?(RL[id]||[]):s.roles):[]),partner:d.partner||(s?s.partner:[]),avoid:d.avoid||[],max:d.max||3,nth:d.nth||[],avail:Object.assign({},s?s.avail:{},d.ov||{})};
+  });
+}
 function patch(id,o){if(!canEdit)return;DB[id]=Object.assign({},DB[id],o);const c=clean(o);fs.collection('people').doc(id).set(c,{mergeFields:Object.keys(c)}).catch(fail);rebuild();draw()}
+
 /* ---------- rules ---------- */
-function iss(pid,d,i){const p=P[pid],h=[],s=[];if(!p)return{h,s};
- const a=p.avail[d];if(a==='B')h.push('Serving elsewhere');else if(a!=='Y')h.push('Not available');
- if(!p.roles.includes(SL[i]))h.push('Doesn’t do '+CN[i]);
- if(on(d,pid,i))h.push('Already on this Sunday');
- if(on(add(d,-7),pid,-1)||on(add(d,7),pid,-1))h.push('Back-to-back Sunday');
- if(cnt(pid,d.slice(0,7),d+'|'+i)+1>p.max)h.push('Over monthly max');
- const nth=Math.ceil(+d.slice(8)/7);if(p.nth.length&&!p.nth.includes(nth))h.push('Only Sunday '+p.nth.join('/')+' of month');
- for(const q of Object.keys(P))if(q!==pid&&on(d,q,-1)&&(P[q].avoid.includes(pid)||p.avoid.includes(q)))h.push('Avoid '+P[q].name.split(/\s+/)[0]);
- p.partner.forEach(q=>{if(P[q]&&!on(d,q,-1))s.push('Wants '+P[q].name.split(/\s+/)[0])});return{h,s}}
-function fillPlan(m){const added={},el=(d,i)=>Object.keys(P).filter(q=>!iss(q,d,i).h.length);
- const roleCnt=(q,r)=>{const lo=add(m+'-01',-WIN_DAYS),hi=m+'-31';return Object.keys(R).filter(k=>{if(R[k]!==q)return false;const d=k.slice(0,10);return d>=lo&&d<=hi&&SL[+k.split('|')[1]]===r}).length};
- const lastSrv=(q,d)=>Object.keys(R).filter(k=>R[k]===q&&k.slice(0,10)<d).map(k=>k.slice(0,10)).sort().pop()||'';
- for(const d of suns(m)){const order=SL.map((_,i)=>i).filter(i=>!at(d,i)).sort((a,b)=>el(d,a).length-el(d,b).length||a-b);
-  for(const i of order){const c=el(d,i);if(!c.length)continue;
-   const sc=q=>cntWin(q,m)*10-(P[q].partner.some(x=>on(d,x,-1))?5:0)-(Object.keys(P).some(x=>P[x].partner.includes(q)&&on(d,x,-1))?5:0)+(P[q].roles.length)*0.5;
-   c.sort((a,b)=>sc(a)-sc(b)||roleCnt(a,SL[i])-roleCnt(b,SL[i])||(lastSrv(a,d)<lastSrv(b,d)?-1:lastSrv(a,d)>lastSrv(b,d)?1:0)||a.localeCompare(b));
-   R[d+'|'+i]=c[0];added[d+'|'+i]=c[0]}}return added}
-function draft(){if(!canEdit||LK[ym])return;const added=fillPlan(ym);pushRoster(added);log('Roster','Auto-filled empty slots ('+monLabel(ym)+')');draw()}
+function iss(pid,d,i,allowB2B){
+  const p=P[pid],h=[],s=[];if(!p)return{h,s};
+  const a=p.avail[d];if(a==='B')h.push('Serving elsewhere');else if(a!=='Y')h.push('Not available');
+  if(!p.roles.includes(SL[i]))h.push('Doesn’t do '+CN[i]);
+  if(on(d,pid,i))h.push('Already on this Sunday');
+  if(!allowB2B&&isB2B(pid,d))h.push('Back-to-back Sunday');
+  if(cnt(pid,d.slice(0,7),d+'|'+i)+1>p.max)h.push('Over monthly max');
+  const nth=Math.ceil(+d.slice(8)/7);if(p.nth.length&&!p.nth.includes(nth))h.push('Only Sunday '+p.nth.join('/')+' of month');
+  for(const q of Object.keys(P))if(q!==pid&&on(d,q,-1)&&(P[q].avoid.includes(pid)||p.avoid.includes(q)))h.push('Avoid '+P[q].name.split(/\s+/)[0]);
+  p.partner.forEach(q=>{if(P[q]&&!on(d,q,-1))s.push('Wants '+P[q].name.split(/\s+/)[0])});
+  return{h,s};
+}
+
+function fillPlan(m,b2bOut){
+  const ds=suns(m),lo=add(m+'-01',-WIN_DAYS),hi=m+'-31',pids=Object.keys(P).sort();
+  const empty=[];ds.forEach(d=>SL.forEach((_,i)=>{if(!at(d,i))empty.push([d,i])}));
+  if(!empty.length)return{};
+  const roles=[...new Set(SL)],rIdx={};roles.forEach((r,i)=>rIdx[r]=i);
+  const slotR=SL.map(r=>rIdx[r]),p2i={};pids.forEach((q,i)=>p2i[q]=i);
+  const NP=pids.length,NR=roles.length;
+  const allDates=[...new Set(ds.concat(ds.map(d=>add(d,-7)),ds.map(d=>add(d,7))))].sort();
+  const d2i={};allDates.forEach((d,i)=>d2i[d]=i);const ND=allDates.length;
+  const partOut=pids.map(q=>P[q].partner.filter(x=>x in p2i).map(x=>p2i[x]));
+  const partIn=Array.from({length:NP},()=>[]);
+  partOut.forEach((xs,u)=>xs.forEach(v=>partIn[v].push(u)));
+  const avoidSet=Array.from({length:NP},()=>new Set());
+  pids.forEach((q,u)=>P[q].avoid.forEach(x=>{if(x in p2i){const v=p2i[x];avoidSet[u].add(v);avoidSet[v].add(u)}}));
+  const maxCap=pids.map(q=>P[q].max),rolePen=pids.map(q=>P[q].roles.length*0.5);
+
+  function solvePass(slots,allowB2B,nodeLimit){
+    const dayCnt=Array.from({length:ND},()=>new Array(NP).fill(0));
+    const dayPpl=Array.from({length:ND},()=>new Set());
+    const moCnt=new Array(NP).fill(0),winCnt=new Array(NP).fill(0);
+    const roleCnt=Array.from({length:NP},()=>new Array(NR).fill(0));
+    const baseWin=new Array(NP).fill(0);
+    const baseRole=Array.from({length:NP},()=>new Array(NR).fill(0));
+    const hist=Array.from({length:NP},()=>[]);
+
+    Object.keys(R).forEach(k=>{
+      const q=R[k];if(!(q in p2i))return;
+      const u=p2i[q],sp=k.split('|'),d=sp[0],i=+sp[1];
+      if(d in d2i){const di=d2i[d];dayCnt[di][u]++;dayPpl[di].add(u)}
+      if(d.startsWith(m))moCnt[u]++;
+      if(d>=lo&&d<=hi){winCnt[u]++;baseWin[u]++;const ri=slotR[i];roleCnt[u][ri]++;baseRole[u][ri]++}
+      hist[u].push(d);
+    });
+    const origPpl=dayPpl.map(s=>new Set(s));
+
+    const legal=(u,di,dp,dn)=>{
+      if(dayCnt[di][u]>0||moCnt[u]+1>maxCap[u])return false;
+      if(!allowB2B&&(dayCnt[dp][u]>0||dayCnt[dn][u]>0))return false;
+      for(const v of dayPpl[di])if(avoidSet[u].has(v))return false;
+      return true;
+    };
+    const sInfo=[];
+    slots.forEach(([d,i])=>{
+      const di=d2i[d],dp=d2i[add(d,-7)],dn=d2i[add(d,7)],ri=slotR[i],rn=SL[i],nth=Math.ceil(+d.slice(8)/7);
+      const scands=[];
+      pids.forEach((q,u)=>{const p=P[q];if(p.avail[d]==='Y'&&p.roles.includes(rn)&&(!p.nth.length||p.nth.includes(nth)))scands.push(u)});
+      if(scands.some(u=>legal(u,di,dp,dn)))sInfo.push({d,i,di,dp,dn,ri,scands});
+    });
+    if(!sInfo.length)return{};
+
+    const NS=sInfo.length;
+    const lastSrv=(u,d)=>{let b='';for(const kd of hist[u])if(kd<d&&kd>b)b=kd;return b};
+    const sc=(u,di,ri)=>{
+      const pf=partOut[u].some(x=>dayCnt[di][x]>0)?5:0;
+      const pr=partIn[u].some(x=>dayCnt[di][x]>0)?5:0;
+      return winCnt[u]*10+roleCnt[u][ri]*ROLE_W-pf-pr+rolePen[u];
+    };
+    const place=(s,u)=>{const x=sInfo[s];dayCnt[x.di][u]++;dayPpl[x.di].add(u);moCnt[u]++;winCnt[u]++;roleCnt[u][x.ri]++;hist[u].push(x.d)};
+    const unplace=(s,u)=>{const x=sInfo[s];dayCnt[x.di][u]--;if(!dayCnt[x.di][u])dayPpl[x.di].delete(u);moCnt[u]--;winCnt[u]--;roleCnt[u][x.ri]--;hist[u].pop()};
+
+    const evalCur=cur=>{
+      let b2b=0,cost=0;const addL=new Map(),addR=new Map();
+      for(const[s,u]of cur){
+        const x=sInfo[s];
+        addL.set(u,(addL.get(u)||0)+1);
+        const rk=u*NR+x.ri;addR.set(rk,(addR.get(rk)||0)+1);
+        cost+=rolePen[u];
+        if(dayCnt[x.dp][u]>0||dayCnt[x.dn][u]>0)b2b++;
+        for(const v of partOut[u])if(v!==u&&dayCnt[x.di][v]>0)cost-=5;
+        for(const v of partIn[u])if(v!==u&&origPpl[x.di].has(v))cost-=5;
+      }
+      for(const[u,a]of addL)cost+=10*(a*baseWin[u]+a*(a-1)/2);
+      for(const[rk,a]of addR){const u=Math.floor(rk/NR),ri=rk%NR,br=baseRole[u][ri];cost+=ROLE_W*(a*br+a*(a-1)/2)}
+      return{b2b,cost};
+    };
+    const upperBound=live=>{
+      const byD=new Map();
+      for(const{s,cs}of live){
+        const di=sInfo[s].di;let e=byD.get(di);
+        if(!e){e={n:0,set:new Set()};byD.set(di,e)}
+        e.n++;cs.forEach(u=>e.set.add(u));
+      }
+      let ub=0;for(const e of byD.values())ub+=Math.min(e.n,e.set.size);
+      return ub;
+    };
+
+    let best=new Map(),bestFilled=-1,bestB2B=1e9,bestCost=1e18,nodes=0,done=false;
+    const cur=new Map();
+    const dfs=(rem,filled)=>{
+      if(done||++nodes>nodeLimit)return;
+      const live=[];let minObj=null;
+      for(const s of rem){
+        const x=sInfo[s],cs=x.scands.filter(u=>legal(u,x.di,x.dp,x.dn));
+        if(cs.length){const o={s,cs};live.push(o);if(!minObj||cs.length<minObj.cs.length)minObj=o}
+      }
+      if(!live.length){
+        const{b2b,cost}=evalCur(cur);
+        if(filled>bestFilled||(filled===bestFilled&&(b2b<bestB2B||(b2b===bestB2B&&cost<bestCost-1e-9)))){
+          bestFilled=filled;bestB2B=b2b;bestCost=cost;best=new Map(cur);
+          if(!allowB2B&&filled===NS)done=true;
+        }
+        return;
+      }
+      const ub=upperBound(live);
+      if(allowB2B?filled+ub<bestFilled:filled+ub<=bestFilled)return;
+      const x=sInfo[minObj.s],rest=live.filter(o=>o.s!==minObj.s).map(o=>o.s);
+      minObj.cs.sort((a,b)=>sc(a,x.di,x.ri)-sc(b,x.di,x.ri)||(lastSrv(a,x.d)<lastSrv(b,x.d)?-1:lastSrv(a,x.d)>lastSrv(b,x.d)?1:0)||pids[a].localeCompare(pids[b]));
+      for(const u of minObj.cs){
+        place(minObj.s,u);cur.set(minObj.s,u);
+        dfs(rest,filled+1);
+        cur.delete(minObj.s);unplace(minObj.s,u);
+        if(done||nodes>nodeLimit)return;
+      }
+      if(allowB2B?filled+ub-1>=bestFilled:filled+ub-1>bestFilled)dfs(rest,filled);
+    };
+    dfs(sInfo.map((_,s)=>s),0);
+
+    for(const[s,u]of best)place(s,u);
+    ({b2b:bestB2B,cost:bestCost}=evalCur(best));
+    const bKeys=[...best.keys()].sort((a,b)=>a-b);
+    for(let pass=0;pass<40&&bKeys.length;pass++){
+      let imp=false;
+      for(const s of bKeys){
+        const x=sInfo[s],oldU=best.get(s),oldLS=lastSrv(oldU,x.d);
+        unplace(s,oldU);best.delete(s);let cb=null;
+        for(const u of x.scands){
+          if(u===oldU||!legal(u,x.di,x.dp,x.dn))continue;
+          place(s,u);best.set(s,u);
+          const{b2b,cost}=evalCur(best),ls=lastSrv(u,x.d);
+          const tie=(aLS,aU,bLS,bU)=>aLS<bLS||(aLS===bLS&&pids[aU].localeCompare(pids[bU])<0);
+          const better=(b2b<bestB2B)||(b2b===bestB2B&&cost<bestCost-1e-9)||(b2b===bestB2B&&Math.abs(cost-bestCost)<=1e-9&&tie(ls,u,oldLS,oldU));
+          if(better&&(!cb||b2b<cb.b2b||(b2b===cb.b2b&&cost<cb.cost-1e-9)||(b2b===cb.b2b&&Math.abs(cost-cb.cost)<=1e-9&&tie(ls,u,cb.ls,cb.u))))cb={u,b2b,cost,ls};
+          best.delete(s);unplace(s,u);
+        }
+        if(cb){place(s,cb.u);best.set(s,cb.u);bestB2B=cb.b2b;bestCost=cb.cost;imp=true}
+        else{place(s,oldU);best.set(s,oldU)}
+      }
+      for(let a=0;a<bKeys.length;a++){
+        const s1=bKeys[a],x1=sInfo[s1];
+        for(let b=a+1;b<bKeys.length;b++){
+          const s2=bKeys[b],x2=sInfo[s2],u1=best.get(s1),u2=best.get(s2);
+          if(u1===u2||!x1.scands.includes(u2)||!x2.scands.includes(u1))continue;
+          unplace(s1,u1);unplace(s2,u2);best.delete(s1);best.delete(s2);let kept=false;
+          if(legal(u2,x1.di,x1.dp,x1.dn)){
+            place(s1,u2);
+            if(legal(u1,x2.di,x2.dp,x2.dn)){
+              place(s2,u1);best.set(s1,u2);best.set(s2,u1);
+              const{b2b,cost}=evalCur(best);
+              if(b2b<bestB2B||(b2b===bestB2B&&cost<bestCost-1e-9)){bestB2B=b2b;bestCost=cost;imp=true;kept=true}
+              else{best.delete(s1);best.delete(s2);unplace(s2,u1)}
+            }
+            if(!kept)unplace(s1,u2);
+          }
+          if(!kept){place(s1,u1);place(s2,u2);best.set(s1,u1);best.set(s2,u2)}
+        }
+      }
+      if(!imp)break;
+    }
+    const out={};for(const[s,u]of best)out[sInfo[s].d+'|'+sInfo[s].i]=pids[u];
+    return out;
+  }
+
+  const added=solvePass(empty,false,20000);
+  Object.keys(added).forEach(k=>R[k]=added[k]);
+  const rem=empty.filter(([d,i])=>!(d+'|'+i in added));
+  if(rem.length){
+    const p2=solvePass(rem,true,6000);
+    Object.keys(p2).forEach(k=>{R[k]=p2[k];added[k]=p2[k]});
+    if(b2bOut)Object.keys(p2).forEach(k=>{if(isB2B(p2[k],k.slice(0,10)))b2bOut.add(k)});
+  }
+  return added;
+}
+
+function draft(){
+  if(!canEdit||LK[ym])return;
+  const b2b=new Set(),added=fillPlan(ym,b2b);
+  pushRoster(added);
+  const bl=[...b2b].sort().map(k=>{const sp=k.split('|');return fmt(sp[0])+' '+CN[+sp[1]]+' '+dn(added[k])});
+  log('Roster','Auto-filled '+Object.keys(added).length+' empty slot(s)'+(bl.length?', '+bl.length+' back-to-back fallback':'')+' ('+monLabel(ym)+')');
+  note=bl.length?'Auto-filled with back-to-back Sunday fallback (no one else available): '+bl.join(', ')+'.':'';
+  draw();
+}
+
 /* ---------- views ---------- */
-function vRoster(){const ds=suns(ym);if(!ids().length)return'<div class="empty">'+'No people yet. An editor needs to press Sync Sheet to load the Google Sheet.'+'</div>';
- const lk=!!LK[ym];let n=0;ds.forEach(d=>SL.forEach((_,i)=>{if(!at(d,i))n++}));
- let h=`<div class="bar"><button data-a="draft"${lk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${lk?' disabled':''}>Clear month</button><span class="sub">${n} empty slot${n==1?'':'s'}</span><button class="g" data-a="lock" style="margin-left:auto" aria-pressed="${lk}" aria-label="${lk?'Unlock':'Lock'} Auto-fill, Clear month and slot edits" title="${lk?'Unlock':'Lock'} Auto-fill, Clear month and slot edits">${lk?'🔒':'🔓'}</button></div>`;
- for(const d of ds){h+=`<section><div class="sh"><h3>${fmt(d)}</h3><button class="rf" data-a="refresh" data-d="${d}"${lk?' disabled':''} title="Refresh: replace people who can’t serve (never clears a name, never fills an empty slot)" aria-label="Refresh ${fmt(d)}">↻</button></div><table class="rt">`;
-  SL.forEach((r,i)=>{const cur=at(d,i),x=cur&&P[cur]?iss(cur,d,i):{h:[],s:[]};
-   const o=ids().filter(q=>q===cur||P[q].roles.includes(SL[i])).map(q=>`<option value="${q}"${q===cur?' selected':''}>${q!==cur&&iss(q,d,i).h.length?'⚠ ':''}${esc(P[q].name)}</option>`).join('');
-   h+=`<tr><td>${CN[i]}</td><td><select data-a="set" data-k="${d}|${i}"${lk?' disabled':''}><option value="">—</option>${o}</select></td><td class="st">${cur&&P[cur]&&P[cur].remarks?`<span class="mk">${esc(P[cur].remarks)}</span>`:''}${x.h.map(t=>`<span class="r">${esc(t)}</span>`).join('')}${x.s.map(t=>`<span class="w">${esc(t)}</span>`).join('')}${cur&&!x.h.length&&!x.s.length?'<span class="o">✔</span>':''}</td></tr>`});
-  h+='</table></section>'}
- h+=`<section><h3>Services per person</h3><table><tr><th>Name</th><th>This month</th><th title="Services in the ${WIN_DAYS} days before this month plus this month (used by Auto-fill)">${WIN_DAYS}d + mo</th><th>${ym.slice(0,4)}</th></tr>`;
- ids().forEach(q=>{h+=`<tr><td>${esc(P[q].name)}</td><td>${cnt(q,ym)} / ${P[q].max}</td><td>${cntWin(q,ym)}</td><td>${cnt(q,ym.slice(0,4))}</td></tr>`});return h+'</table></section>'}
-function vAvail(){const ds=suns(ym);if(!ids().length)return'<div class="empty">No people yet.</div>';const L={Y:'Yes',N:'No',B:'Busy','':'·'};
- let h='<p class="n">Values come from the Sheet. Tap a cell to change it (Yes → No → Busy → blank). Changed cells have a blue outline and stay in the app; the Sheet is never edited.</p><div class="sc"><table><tr><th>Name</th>'+ds.map(d=>`<th>${fmt(d)}</th>`).join('')+'</tr>';
- ids().forEach(q=>{const ov=(DB[q]||{}).ov||{};h+=`<tr><td>${esc(P[q].name)}</td>`+ds.map(d=>{const v=P[q].avail[d]||'';return`<td><button class="c c${v}${d in ov?' ed':''}" data-a="av" data-p="${q}" data-d="${d}">${L[v]}</button></td>`}).join('')+'</tr>'});return h+'</table></div>'}
-function vPeople(){return'<div class="bar"><button data-a="new">+ Add person</button></div><p class="n">Roles come from the role tabs in the Sheet (vocal_main, vocal_sub, piano, drum, bass, pa, ppt). Partners are guessed from Remarks. Fix anything here; your changes are kept.</p><div id="plist">'+peopleList()+'</div>'}
-function peopleList(){const chk=(f,p,q)=>`<details${od===q+f?' open':''}><summary>${f==='partner'?'Prefers to serve with':'Never serves with'} (${p[f].length})</summary>${ids().filter(x=>x!==q).map(x=>`<label class="k"><input type="checkbox" data-a="pm" data-f="${f}" data-o="${x}" data-p="${q}"${p[f].includes(x)?' checked':''}> ${esc(P[x].name)}</label>`).join('')}</details>`;
- let h='';
- if(!ids().length)return h+'<div class="empty">No one yet.</div>';
- ids().filter(q=>!pq||P[q].name.toLowerCase().includes(pq)).forEach(q=>{const p=P[q];h+=`<section><div class="bar"><input data-a="pf" data-f="name" data-p="${q}" value="${esc(p.name)}" aria-label="Name"${p.sheet?' disabled':''}>${p.sheet?'<span class="tag">from Sheet</span>':''}${p.sheet&&!p.roles.length?'<span class="tag" style="color:var(--wn);border-color:var(--wn)">no role in Sheet</span>':''}<label class="k">Max/month <input type="number" min="1" max="5" style="width:56px" data-a="pf" data-f="max" data-p="${q}" value="${p.max}"></label><button class="g" data-a="del" data-p="${q}">${arm===q?'Sure? Tap again':p.sheet?'Reset my edits':'Remove'}</button></div>
- <div>${ROLES.map(r=>`<label class="k"><input type="checkbox" data-a="role" data-r="${r}" data-p="${q}"${p.roles.includes(r)?' checked':''}> ${r}</label>`).join('')}</div>
- <div class="bar" style="margin:8px 0 0">${chk('partner',p,q)}${chk('avoid',p,q)}</div>
- <div style="margin-top:6px"><span class="sub">Only these Sundays of the month (none ticked = any): </span>${[1,2,3,4,5].map(n=>`<label class="k"><input type="checkbox" data-a="nth" data-n="${n}" data-p="${q}"${p.nth.includes(n)?' checked':''}> ${n}</label>`).join('')}</div>
- <input style="width:100%;margin-top:8px" placeholder="Remarks" data-a="pf" data-f="remarks" data-p="${q}" value="${esc(p.remarks)}"></section>`});return h||'<div class="empty">No one matches “'+esc(pqRaw)+'”.</div>'}
-function vPreview(ms){const sel=pvList();
- const info=showCh?'<p class="n">Highlighted = Recent update (compared with the previous version). '+sel.map(m=>{const v=mview(m,true);return monLabel(m)+': '+(v.sel==='latest'?(v.cmp?'Latest compared with v'+v.cmp+' (last export)':'no export yet, nothing to compare'):(v.cmp?'v'+v.sel+' compared with v'+v.cmp:'v'+v.sel+' is the first version, nothing to compare'))}).join(' · ')+'</p>':'';
- return'<section><h3>Months to preview</h3><div>'+ms.map(m=>{const ns=vNums(m);return`<span class="mv"><label class="k"><input type="checkbox" data-a="pvm" data-m="${m}"${sel.includes(m)?' checked':''}> ${monLabel(m)}</label><select data-a="pvv" data-m="${m}" aria-label="Version for ${monLabel(m)}"><option value="latest"${!pvVer[m]||pvVer[m]==='latest'?' selected':''}>Latest</option>${ns.slice().reverse().map(n=>`<option value="${n}"${pvVer[m]==n?' selected':''}>v${n}</option>`).join('')}</select></span>`}).join('')+'</div><div class="bar" style="margin:10px 0 0"><label class="k"><input type="checkbox" data-a="chg"'+(showCh?' checked':'')+'> Show Changes</label><span class="dd"><button data-a="dd">Export As ▾</button>'+(ddOpen?'<div class="ddm"><button data-a="exp" data-k="pdf">PDF</button><button data-a="exp" data-k="jpg">JPG</button></div>':'')+'</span></div>'+info+'</section>'+(sel.length?'<div class="sc"><div class="pvw">'+previewTable(sel,showCh)+'</div></div>':'<div class="empty">Pick at least one month.</div>')}
+function vRoster(){
+  const ds=suns(ym);
+  if(!ids().length)return'<div class="empty">No people yet. An editor needs to press Sync Sheet to load the Google Sheet.</div>';
+  const lk=!!LK[ym];let n=0;ds.forEach(d=>SL.forEach((_,i)=>{if(!at(d,i))n++}));
+  let h=`<div class="bar"><button data-a="draft"${lk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${lk?' disabled':''}>Clear month</button><span class="sub">${n} empty slot${n==1?'':'s'}</span><button class="g" data-a="lock" style="margin-left:auto" aria-pressed="${lk}" aria-label="${lk?'Unlock':'Lock'} Auto-fill, Clear month and slot edits" title="${lk?'Unlock':'Lock'} Auto-fill, Clear month and slot edits">${lk?'🔒':'🔓'}</button></div>`;
+  for(const d of ds){
+    h+=`<section><div class="sh"><h3>${fmt(d)}</h3><button class="rf" data-a="refresh" data-d="${d}"${lk?' disabled':''} title="Refresh: replace people who can’t serve (never clears a name, never fills an empty slot)" aria-label="Refresh ${fmt(d)}">↻</button></div><table class="rt">`;
+    SL.forEach((r,i)=>{
+      const cur=at(d,i),x=cur&&P[cur]?iss(cur,d,i):{h:[],s:[]};
+      const o=ids().filter(q=>q===cur||P[q].roles.includes(SL[i])).map(q=>`<option value="${q}"${q===cur?' selected':''}>${q!==cur&&iss(q,d,i).h.length?'⚠ ':''}${esc(P[q].name)}</option>`).join('');
+      h+=`<tr><td>${CN[i]}</td><td><select data-a="set" data-k="${d}|${i}"${lk?' disabled':''}><option value="">—</option>${o}</select></td><td class="st">${cur&&P[cur]&&P[cur].remarks?`<span class="mk">${esc(P[cur].remarks)}</span>`:''}${x.h.map(t=>`<span class="r">${esc(t)}</span>`).join('')}${x.s.map(t=>`<span class="w">${esc(t)}</span>`).join('')}${cur&&!x.h.length&&!x.s.length?'<span class="o">✔</span>':''}</td></tr>`;
+    });
+    h+='</table></section>';
+  }
+  h+=`<section><h3>Services per person</h3><table><tr><th>Name</th><th>This month</th><th title="Services in the ${WIN_DAYS} days before this month plus this month (used by Auto-fill)">${WIN_DAYS}d + mo</th><th>${ym.slice(0,4)}</th></tr>`;
+  ids().forEach(q=>{h+=`<tr><td>${esc(P[q].name)}</td><td>${cnt(q,ym)} / ${P[q].max}</td><td>${cntWin(q,ym)}</td><td>${cnt(q,ym.slice(0,4))}</td></tr>`});
+  return h+'</table></section>';
+}
+
+function vAvail(){
+  const ds=suns(ym);if(!ids().length)return'<div class="empty">No people yet.</div>';
+  const L={Y:'Yes',N:'No',B:'Busy','':'·'};
+  let h='<p class="n">Values come from the Sheet. Tap a cell to change it (Yes → No → Busy → blank). Changed cells have a blue outline and stay in the app; the Sheet is never edited.</p><div class="sc"><table><tr><th>Name</th>'+ds.map(d=>`<th>${fmt(d)}</th>`).join('')+'</tr>';
+  ids().forEach(q=>{
+    const ov=(DB[q]||{}).ov||{};
+    h+=`<tr><td>${esc(P[q].name)}</td>`+ds.map(d=>{const v=P[q].avail[d]||'';return`<td><button class="c c${v}${d in ov?' ed':''}" data-a="av" data-p="${q}" data-d="${d}">${L[v]}</button></td>`}).join('')+'</tr>';
+  });
+  return h+'</table></div>';
+}
+
+function vPeople(){
+  return'<div class="bar"><button data-a="new">+ Add person</button></div><p class="n">Roles come from the role tabs in the Sheet (vocal_main, vocal_sub, piano, drum, bass, pa, ppt). Partners are guessed from Remarks. Fix anything here; your changes are kept.</p><div id="plist">'+peopleList()+'</div>';
+}
+
+function peopleList(){
+  const chk=(f,p,q)=>`<details${od===q+f?' open':''}><summary>${f==='partner'?'Prefers to serve with':'Never serves with'} (${p[f].length})</summary>${ids().filter(x=>x!==q).map(x=>`<label class="k"><input type="checkbox" data-a="pm" data-f="${f}" data-o="${x}" data-p="${q}"${p[f].includes(x)?' checked':''}> ${esc(P[x].name)}</label>`).join('')}</details>`;
+  let h='';
+  if(!ids().length)return h+'<div class="empty">No one yet.</div>';
+  ids().filter(q=>!pq||P[q].name.toLowerCase().includes(pq)).forEach(q=>{
+    const p=P[q];
+    h+=`<section><div class="bar"><input data-a="pf" data-f="name" data-p="${q}" value="${esc(p.name)}" aria-label="Name"${p.sheet?' disabled':''}>${p.sheet?'<span class="tag">from Sheet</span>':''}${p.sheet&&!p.roles.length?'<span class="tag" style="color:var(--wn);border-color:var(--wn)">no role in Sheet</span>':''}<label class="k">Max/month <input type="number" min="1" max="5" style="width:56px" data-a="pf" data-f="max" data-p="${q}" value="${p.max}"></label><button class="g" data-a="del" data-p="${q}">${arm===q?'Sure? Tap again':p.sheet?'Reset my edits':'Remove'}</button></div>
+<div>${ROLES.map(r=>`<label class="k"><input type="checkbox" data-a="role" data-r="${r}" data-p="${q}"${p.roles.includes(r)?' checked':''}> ${r}</label>`).join('')}</div>
+<div class="bar" style="margin:8px 0 0">${chk('partner',p,q)}${chk('avoid',p,q)}</div>
+<div style="margin-top:6px"><span class="sub">Only these Sundays of the month (none ticked = any):</span>${[1,2,3,4,5].map(n=>`<label class="k"><input type="checkbox" data-a="nth" data-n="${n}" data-p="${q}"${p.nth.includes(n)?' checked':''}> ${n}</label>`).join('')}</div>
+<input style="width:100%;margin-top:8px" placeholder="Remarks" data-a="pf" data-f="remarks" data-p="${q}" value="${esc(p.remarks)}"></section>`;
+  });
+  return h||'<div class="empty">No one matches “'+esc(pqRaw)+'”.</div>';
+}
+
+function vPreview(ms){
+  const sel=pvList();
+  const info=showCh?'<p class="n">Highlighted = Recent update (compared with the previous version). '+sel.map(m=>{const v=mview(m,true);return monLabel(m)+': '+(v.sel==='latest'?(v.cmp?'Latest compared with v'+v.cmp+' (last export)':'no export yet, nothing to compare'):(v.cmp?'v'+v.sel+' compared with v'+v.cmp:'v'+v.sel+' is the first version, nothing to compare'))}).join(' · ')+'</p>':'';
+  return'<section><h3>Months to preview</h3><div>'+ms.map(m=>{const ns=vNums(m);return`<span class="mv"><label class="k"><input type="checkbox" data-a="pvm" data-m="${m}"${sel.includes(m)?' checked':''}> ${monLabel(m)}</label><select data-a="pvv" data-m="${m}" aria-label="Version for ${monLabel(m)}"><option value="latest"${!pvVer[m]||pvVer[m]==='latest'?' selected':''}>Latest</option>${ns.slice().reverse().map(n=>`<option value="${n}"${pvVer[m]==n?' selected':''}>v${n}</option>`).join('')}</select></span>`}).join('')+'</div><div class="bar" style="margin:10px 0 0"><label class="k"><input type="checkbox" data-a="chg"'+(showCh?' checked':'')+'> Show Changes</label><span class="dd"><button data-a="dd">Export As ▾</button>'+(ddOpen?'<div class="ddm"><button data-a="exp" data-k="pdf">PDF</button><button data-a="exp" data-k="jpg">JPG</button></div>':'')+'</span></div>'+info+'</section>'+(sel.length?'<div class="sc"><div class="pvw">'+previewTable(sel,showCh)+'</div></div>':'<div class="empty">Pick at least one month.</div>');
+}
+
 const dn=q=>q&&P[q]?P[q].name.split(/\s+/)[0]:(q||'');
-function isChanged(bl,src,d,i){const cur=dn(src[d+'|'+i]),old=dn(bl[d+'|'+i]);
- if(SL[i]==='Backup'){const bs=[1,2].map(j=>dn(bl[d+'|'+j])).filter(Boolean),cs=[1,2].map(j=>dn(src[d+'|'+j])).filter(Boolean);
-  return cur?!bs.includes(cur):(!!old&&!cs.includes(old))}
- return cur!==old}
+function isChanged(bl,src,d,i){
+  const cur=dn(src[d+'|'+i]),old=dn(bl[d+'|'+i]);
+  if(SL[i]==='Backup'){const bs=[1,2].map(j=>dn(bl[d+'|'+j])).filter(Boolean),cs=[1,2].map(j=>dn(src[d+'|'+j])).filter(Boolean);return cur?!bs.includes(cur):(!!old&&!cs.includes(old))}
+  return cur!==old;
+}
 function liveMonth(m){const o={};Object.keys(R).filter(k=>k.startsWith(m)).forEach(k=>o[k]=R[k]);return o}
-function verList(m){const b=BL[m],o={};if(!b)return o;
- if(b.vers){Object.keys(b.vers).forEach(k=>{if(b.vers[k]&&b.vers[k].a)o[k]=b.vers[k]});return o}
- if(b.prev&&b.prev.a)o[b.prev.v||1]={a:b.prev.a,at:b.prev.at||0};if(b.a)o[b.v||1]={a:b.a,at:b.at||0};return o}   /* older saved format */
+function verList(m){const b=BL[m],o={};if(!b)return o;if(b.vers){Object.keys(b.vers).forEach(k=>{if(b.vers[k]&&b.vers[k].a)o[k]=b.vers[k]});return o}if(b.prev&&b.prev.a)o[b.prev.v||1]={a:b.prev.a,at:b.prev.at||0};if(b.a)o[b.v||1]={a:b.a,at:b.at||0};return o} /* older saved format */
 const vNums=m=>Object.keys(verList(m)).map(Number).sort((a,b)=>a-b);
 function monthEdited(m,a){const live=liveMonth(m);return suns(m).some(d=>SL.some((_,i)=>isChanged(a,live,d,i)))}
-function mview(m,ch){const sel=pvVer[m]||'latest',vl=verList(m),nums=vNums(m),last=nums[nums.length-1];
- if(sel!=='latest'&&vl[sel]){const p=nums.filter(x=>x<+sel).pop();return{src:vl[sel].a,at:vl[sel].at||0,baseA:ch&&p?vl[p].a:null,sel:+sel,cmp:p||0}}
- return{src:liveMonth(m),at:RU[m]||0,baseA:ch&&last?vl[last].a:null,sel:'latest',cmp:last||0}}
-function previewTable(mons,ch){const V={};mons.forEach(m=>V[m]=mview(m,ch));const upd=Math.max(0,...mons.map(m=>V[m].at))||Date.now();
- let h='<table class="pvt"><colgroup><col style="width:'+(110/1230*100)+'%">'+SL.map(()=>'<col style="width:'+(140/1230*100)+'%">').join('')+'</colgroup><tr><th>日期</th><th>领唱</th><th colspan="2">助唱</th><th>司琴</th><th>贝斯</th><th>鼓手</th><th>音响</th><th>PPT</th></tr>';
- mons.forEach(m=>{const v=V[m];h+='<tr><td class="bn" colspan="9">'+monLabel(m)+'</td></tr>';
-  suns(m).forEach(d=>{h+='<tr><td>'+(+d.slice(8))+'-'+MN[+d.slice(5,7)-1]+'</td>'+SL.map((_,i)=>{const q=v.src[d+'|'+i],c=v.baseA&&isChanged(v.baseA,v.src,d,i);return'<td'+(c?' class="hl"':'')+'>'+(q&&P[q]?esc(P[q].name.split(/\s+/)[0]):'')+'</td>'}).join('')+'</tr>'})});
- return h+'</table><div class="pvf"><span class="hlt">'+(ch?'Highlighted = Recent update':'')+'</span><span>Updated at: '+fmtU(upd)+'</span></div>'}
-function vLog(){if(!LG.length)return'<div class="empty">No activity yet.</div>';const g={};LG.forEach(x=>{const d=fmtDay(x.t);(g[d]=g[d]||[]).push(x)});
- return Object.keys(g).sort().reverse().map(d=>`<section><button class="dayh" data-a="logday" data-d="${d}">${logOpen.has(d)?'▾':'▸'} ${d} <span class="sub">(${g[d].length})</span></button>${logOpen.has(d)?'<div class="loglist">'+g[d].slice().reverse().map(x=>`<div class="ll">${esc(fmtDT(x.t)+' ['+x.u+'] '+x.tab+': '+x.msg)}</div>`).join('')+'</div>':''}</section>`).join('')}
+function mview(m,ch){
+  const sel=pvVer[m]||'latest',vl=verList(m),nums=vNums(m),last=nums[nums.length-1];
+  if(sel!=='latest'&&vl[sel]){const p=nums.filter(x=>x<+sel).pop();return{src:vl[sel].a,at:vl[sel].at||0,baseA:ch&&p?vl[p].a:null,sel:+sel,cmp:p||0}}
+  return{src:liveMonth(m),at:RU[m]||0,baseA:ch&&last?vl[last].a:null,sel:'latest',cmp:last||0};
+}
+function previewTable(mons,ch){
+  const V={};mons.forEach(m=>V[m]=mview(m,ch));const upd=Math.max(0,...mons.map(m=>V[m].at))||Date.now();
+  let h='<table class="pvt"><colgroup><col style="width:'+(110/1230*100)+'%">'+SL.map(()=>'<col style="width:'+(140/1230*100)+'%">').join('')+'</colgroup><tr><th>日期</th><th>领唱</th><th colspan="2">助唱</th><th>司琴</th><th>贝斯</th><th>鼓手</th><th>音响</th><th>PPT</th></tr>';
+  mons.forEach(m=>{
+    const v=V[m];h+='<tr><td class="bn" colspan="9">'+monLabel(m)+'</td></tr>';
+    suns(m).forEach(d=>{h+='<tr><td>'+(+d.slice(8))+'-'+MN[+d.slice(5,7)-1]+'</td>'+SL.map((_,i)=>{const q=v.src[d+'|'+i],c=v.baseA&&isChanged(v.baseA,v.src,d,i);return'<td'+(c?' class="hl"':'')+'>'+(q&&P[q]?esc(P[q].name.split(/\s+/)[0]):'')+'</td>'}).join('')+'</tr>'});
+  });
+  return h+'</table><div class="pvf"><span class="hlt">'+(ch?'Highlighted = Recent update':'')+'</span><span>Updated at: '+fmtU(upd)+'</span></div>';
+}
+function vLog(){
+  if(!LG.length)return'<div class="empty">No activity yet.</div>';
+  const g={};LG.forEach(x=>{const d=fmtDay(x.t);(g[d]=g[d]||[]).push(x)});
+  return Object.keys(g).sort().reverse().map(d=>`<section><button class="dayh" data-a="logday" data-d="${d}">${logOpen.has(d)?'▾':'▸'} ${d} <span class="sub">(${g[d].length})</span></button>${logOpen.has(d)?'<div class="loglist">'+g[d].slice().reverse().map(x=>`<div class="ll">${esc(fmtDT(x.t)+' ['+x.u+'] '+x.tab+': '+x.msg)}</div>`).join('')+'</div>':''}</section>`).join('');
+}
+
 function draw(){
- chatVis();
- if(!authReady){$('#app').innerHTML='<div class="empty">Loading…</div>';return}
- const bn=note?`<div class="ban">${esc(note)}</div>`:'';
- if(!user){$('#app').innerHTML=bn+'<section class="empty"><p>Sign in with the Google account your leaders added.</p><div class="bar" style="justify-content:center"><button data-a="login">Sign in with Google</button></div></section>';return}
- if(denied){$('#app').innerHTML=bn+`<section class="empty"><p>No access for <b>${esc(user.email)}</b>.</p><p class="sub">Ask a leader to add this email to the access list.</p><div class="bar" style="justify-content:center"><button data-a="logout">Sign out</button></div></section>`;return}
- const today=curMonth();
- const ms=[...new Set([...Object.values(P).flatMap(p=>Object.keys(p.avail)),...Object.keys(R),...SD].map(k=>k.slice(0,7)).concat(today))].sort();
- if(!ym||!ms.includes(ym))ym=today;
- if(tab==='log'&&!canEdit)tab='roster';
- const mo=ms.map(m=>`<option value="${m}"${m===ym?' selected':''}>${monLabel(m)}</option>`).join('');
- const T=[['roster','Roster'],['avail','Availability'],['people','People'],['preview','Preview']];if(canEdit)T.push(['log','Log']);
- const nPeople=Object.keys(SH).length,nAns=Object.values(SH).reduce((a,p)=>a+Object.keys(p.avail||{}).length,0);
- const st=syncErr?syncErr:syncAt?'Sheet synced '+syncAt.toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(lastTab?' ('+lastTab+')':'')+(nPeople?' · '+nPeople+' people'+(SD.length?' · '+SD.length+' Sundays':'')+' · '+nAns+' answers'+(nAns?'':' (no Yes/No in the Sheet yet)'):''):'Sheet not synced yet';
- const fsw=h=>`<fieldset${canEdit?'':' disabled'} style="border:0;padding:0;margin:0;min-width:0">${h}</fieldset>`;
- const body=tab==='roster'?fsw(vRoster()):tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog();
- const ae=document.activeElement,keep=ae&&ae.id==='psearch'?[ae.selectionStart,ae.selectionEnd]:null;
- const picker=canEdit&&pickOpen?`<section><h3>Sync from Google Sheet</h3><div class="bar" style="margin:6px 0"><select id="stab" data-a="stab" aria-label="Google Sheet tab">${sheetTabs.map(p=>`<option value="${esc(p.title)}"${p.title===pickTab?' selected':''}>${esc(p.title)} (tab #${p.index+1}${p.hidden?', hidden':''})</option>`).join('')}</select><button data-a="syncgo"${syncBusy||!pickTab?' disabled':''}>${syncBusy?'Syncing…':'Sync this tab'}</button><button class="g" data-a="synccancel"${syncBusy?' disabled':''}>Cancel</button></div><p class="n" style="margin:0">${lastTab?'Last synced tab: '+esc(lastTab)+'. ':''}Role tabs read automatically: ${esc(sheetRoleTabs.join(', ')||'none found')}.${missingRoles.length?' Missing: '+esc(missingRoles.join(', '))+'.':''}</p>${syncErr?`<p class="n" style="color:var(--rd);margin:6px 0 0">${esc(syncErr)}</p>`:''}</section>`:'';
- $('#app').innerHTML=bn+`<div class="bar"><span class="sub" style="margin:0">${esc(user.email)} · ${canEdit?'Editor':'View only'} · ${esc(st)}</span>${canEdit?`<button class="g" data-a="sync"${syncBusy?' disabled':''}>${syncBusy&&!pickOpen?'Loading tabs…':'Sync Sheet'}</button>`:''}<button class="g" data-a="logout">Sign out</button></div>`+picker+`<nav>${T.map(t=>`<button data-a="tab" data-t="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('')}${tab==='roster'||tab==='avail'?`<select data-a="month" style="margin-left:auto">${mo}</select>`:''}</nav>`+body;
- if(keep){const el=document.getElementById('psearch');if(el){el.focus();try{el.setSelectionRange(keep[0],keep[1])}catch(e){}}}}
+  chatVis();
+  if(!authReady){$('#app').innerHTML='<div class="empty">Loading…</div>';return}
+  const bn=note?`<div class="ban">${esc(note)}</div>`:'';
+  if(!user){$('#app').innerHTML=bn+'<section class="empty"><p>Sign in with the Google account your leaders added.</p><div class="bar" style="justify-content:center"><button data-a="login">Sign in with Google</button></div></section>';return}
+  if(denied){$('#app').innerHTML=bn+`<section class="empty"><p>No access for <b>${esc(user.email)}</b>.</p><p class="sub">Ask a leader to add this email to the access list.</p><div class="bar" style="justify-content:center"><button data-a="logout">Sign out</button></div></section>`;return}
+  const today=curMonth(),nxt=nextMonth();
+  const ms=[...new Set([...Object.values(P).flatMap(p=>Object.keys(p.avail)),...Object.keys(R),...SD].map(k=>k.slice(0,7)).concat(today,nxt))].sort();
+  if(!ym||!ms.includes(ym))ym=nxt;
+  if(tab==='log'&&!canEdit)tab='roster';
+  const mo=ms.map(m=>`<option value="${m}"${m===ym?' selected':''}>${monLabel(m)}</option>`).join('');
+  const T=[['roster','Roster'],['avail','Availability'],['people','People'],['preview','Preview']];if(canEdit)T.push(['log','Log']);
+  const nPeople=Object.keys(SH).length,nAns=Object.values(SH).reduce((a,p)=>a+Object.keys(p.avail||{}).length,0);
+  const st=syncErr?syncErr:syncAt?'Sheet synced '+syncAt.toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(lastTab?' ('+lastTab+')':'')+(nPeople?' · '+nPeople+' people'+(SD.length?' · '+SD.length+' Sundays':'')+' · '+nAns+' answers'+(nAns?'':' (no Yes/No in the Sheet yet)'):''):'Sheet not synced yet';
+  const fsw=h=>`<fieldset${canEdit?'':' disabled'} style="border:0;padding:0;margin:0;min-width:0">${h}</fieldset>`;
+  const body=tab==='roster'?fsw(vRoster()):tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog();
+  const ae=document.activeElement,keep=ae&&ae.id==='psearch'?[ae.selectionStart,ae.selectionEnd]:null;
+  const picker=canEdit&&pickOpen?`<section><h3>Sync from Google Sheet</h3><div class="bar" style="margin:6px 0"><select id="stab" data-a="stab" aria-label="Google Sheet tab">${sheetTabs.map(p=>`<option value="${esc(p.title)}"${p.title===pickTab?' selected':''}>${esc(p.title)} (tab #${p.index+1}${p.hidden?', hidden':''})</option>`).join('')}</select><button data-a="syncgo"${syncBusy||!pickTab?' disabled':''}>${syncBusy?'Syncing…':'Sync this tab'}</button><button class="g" data-a="synccancel"${syncBusy?' disabled':''}>Cancel</button></div><p class="n" style="margin:0">${lastTab?'Last synced tab: '+esc(lastTab)+'. ':''}Role tabs read automatically: ${esc(sheetRoleTabs.join(', ')||'none found')}.${missingRoles.length?' Missing: '+esc(missingRoles.join(', '))+'.':''}</p>${syncErr?`<p class="n" style="color:var(--rd);margin:6px 0 0">${esc(syncErr)}</p>`:''}</section>`:'';
+  $('#app').innerHTML=bn+`<div class="bar"><span class="sub" style="margin:0">${esc(user.email)} · ${canEdit?'Editor':'View only'} · ${esc(st)}</span>${canEdit?`<button class="g" data-a="sync"${syncBusy?' disabled':''}>${syncBusy&&!pickOpen?'Loading tabs…':'Sync Sheet'}</button><button class="g" data-a="backup"${bakBusy?' disabled':''} title="Download a full JSON backup of Firestore data">${bakBusy?'Backing up…':'Backup JSON'}</button>`:''}<button class="g" data-a="logout">Sign out</button></div>`+picker+`<nav>${T.map(t=>`<button data-a="tab" data-t="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('')}${tab==='roster'||tab==='avail'?`<select data-a="month" style="margin-left:auto">${mo}</select>`:''}</nav>`+body;
+  if(keep){const el=document.getElementById('psearch');if(el){el.focus();try{el.setSelectionRange(keep[0],keep[1])}catch(e){}}}
+}
+
 /* ---------- PDF (canvas → JPEG → PDF, so Chinese names render) ---------- */
 function sheetCanvas(mons,ch){
- const cw=[110,...SL.map(()=>140)],W=cw.reduce((a,b)=>a+b,0),HH=48,RH=48,FH=46,xs=[0];cw.forEach(w=>xs.push(xs[xs.length-1]+w));
- const rows=[];mons.forEach(m=>{rows.push({b:monLabel(m)});suns(m).forEach(d=>rows.push({d,m}))});
- const V={};mons.forEach(m=>V[m]=mview(m,ch));
- const H=HH+rows.length*RH,S=2,cv=document.createElement('canvas');cv.width=W*S;cv.height=(H+FH+4)*S;const c=cv.getContext('2d');c.scale(S,S);
- c.fillStyle='#fff';c.fillRect(0,0,W,H+FH+4);c.translate(0,2);c.strokeStyle='#000';c.lineWidth=1.2;c.textAlign='center';c.textBaseline='middle';
- const F='"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC","Heiti SC",sans-serif',ln=(x1,y1,x2,y2)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()};
- c.fillStyle='#d9d9d9';c.fillRect(0,0,W,HH);c.fillStyle='#000';c.font='bold 22px '+F;
- const hd=['日期','领唱','助唱',null,'司琴','贝斯','鼓手','音响','PPT'];hd.forEach((t,i)=>{if(!t)return;const x2=t==='助唱'?xs[i+2]:xs[i+1];c.fillText(t,(xs[i]+x2)/2,HH/2)});
- xs.forEach((x,i)=>{if(i!==3)ln(x,0,x,HH)});ln(0,HH,W,HH);ln(0,0,W,0);
- let y=HH;c.font='22px '+F;
- rows.forEach(r=>{if(r.b){c.fillStyle='#d9d9d9';c.fillRect(0,y,W,RH);c.fillStyle='#000';c.fillText(r.b,W/2,y+RH/2);ln(0,y,0,y+RH);ln(W,y,W,y+RH)}
-  else{c.fillStyle='#000';c.fillText(+r.d.slice(8)+'-'+MN[+r.d.slice(5,7)-1],cw[0]/2,y+RH/2);
-   const v=V[r.m],bl=v.baseA;
-   SL.forEach((_,i)=>{const q=v.src[r.d+'|'+i],x=xs[i+1];if(bl&&isChanged(bl,v.src,r.d,i)){c.fillStyle='#ffe066';c.fillRect(x+1,y+1,cw[i+1]-2,RH-2)}
-    c.fillStyle='#000';if(q&&P[q])c.fillText(P[q].name.split(/\s+/)[0],x+cw[i+1]/2,y+RH/2)});xs.forEach(x=>ln(x,y,x,y+RH))}
-  ln(0,y+RH,W,y+RH);y+=RH});
- const upd=Math.max(0,...mons.map(m=>V[m].at))||Date.now();
- c.font='15px '+F;c.fillStyle='#444';c.textAlign='right';c.fillText('Updated at: '+fmtU(upd),W-8,H+FH/2);
- if(ch){c.textAlign='left';c.fillStyle='#8a6d00';c.fillText('Highlighted = Recent update',8,H+FH/2)}
- return cv}
-async function makePdf(cv){const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.93)),jpg=new Uint8Array(await blob.arrayBuffer());
- const pw=842,m=28,w=pw-2*m,h=w*cv.height/cv.width,ph=Math.ceil(Math.max(595,h+2*m));
- const x=(pw-w)/2,y=ph-m-h,e=s=>new TextEncoder().encode(s),parts=[],off=[];let len=0;const push=b=>{parts.push(b);len+=b.length};
- push(e('%PDF-1.4\n'));const obj=(n,b)=>{off[n]=len;push(e(n+' 0 obj\n'+b+'\nendobj\n'))};
- obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>');
- obj(3,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${pw} ${ph}]/Resources<</XObject<</Im0 4 0 R>>>>/Contents 5 0 R>>`);
- off[4]=len;push(e(`4 0 obj\n<</Type/XObject/Subtype/Image/Width ${cv.width}/Height ${cv.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`));push(jpg);push(e('\nendstream\nendobj\n'));
- const cs=`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`;obj(5,`<</Length ${cs.length}>>\nstream\n${cs}\nendstream`);
- const xp=len;let xr='xref\n0 6\n0000000000 65535 f \n';for(let i=1;i<=5;i++)xr+=String(off[i]).padStart(10,'0')+' 00000 n \n';
- push(e(xr+'trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+xp+'\n%%EOF'));return new Blob(parts,{type:'application/pdf'})}
+  const cw=[110,...SL.map(()=>140)],W=cw.reduce((a,b)=>a+b,0),HH=48,RH=48,FH=46,xs=[0];cw.forEach(w=>xs.push(xs[xs.length-1]+w));
+  const rows=[];mons.forEach(m=>{rows.push({b:monLabel(m)});suns(m).forEach(d=>rows.push({d,m}))});
+  const V={};mons.forEach(m=>V[m]=mview(m,ch));
+  const H=HH+rows.length*RH,S=2,cv=document.createElement('canvas');cv.width=W*S;cv.height=(H+FH+4)*S;const c=cv.getContext('2d');c.scale(S,S);
+  c.fillStyle='#fff';c.fillRect(0,0,W,H+FH+4);c.translate(0,2);c.strokeStyle='#000';c.lineWidth=1.2;c.textAlign='center';c.textBaseline='middle';
+  const F='"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC","Heiti SC",sans-serif',ln=(x1,y1,x2,y2)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()};
+  c.fillStyle='#d9d9d9';c.fillRect(0,0,W,HH);c.fillStyle='#000';c.font='bold 22px '+F;
+  const hd=['日期','领唱','助唱',null,'司琴','贝斯','鼓手','音响','PPT'];
+  hd.forEach((t,i)=>{if(!t)return;const x2=t==='助唱'?xs[i+2]:xs[i+1];c.fillText(t,(xs[i]+x2)/2,HH/2)});
+  xs.forEach((x,i)=>{if(i!==3)ln(x,0,x,HH)});ln(0,HH,W,HH);ln(0,0,W,0);
+  let y=HH;c.font='22px '+F;
+  rows.forEach(r=>{
+    if(r.b){c.fillStyle='#d9d9d9';c.fillRect(0,y,W,RH);c.fillStyle='#000';c.fillText(r.b,W/2,y+RH/2);ln(0,y,0,y+RH);ln(W,y,W,y+RH)}
+    else{
+      c.fillStyle='#000';c.fillText(+r.d.slice(8)+'-'+MN[+r.d.slice(5,7)-1],cw[0]/2,y+RH/2);
+      const v=V[r.m],bl=v.baseA;
+      SL.forEach((_,i)=>{const q=v.src[r.d+'|'+i],x=xs[i+1];if(bl&&isChanged(bl,v.src,r.d,i)){c.fillStyle='#ffe066';c.fillRect(x+1,y+1,cw[i+1]-2,RH-2)}c.fillStyle='#000';if(q&&P[q])c.fillText(P[q].name.split(/\s+/)[0],x+cw[i+1]/2,y+RH/2)});
+      xs.forEach(x=>ln(x,y,x,y+RH));
+    }
+    ln(0,y+RH,W,y+RH);y+=RH;
+  });
+  const upd=Math.max(0,...mons.map(m=>V[m].at))||Date.now();
+  c.font='15px '+F;c.fillStyle='#444';c.textAlign='right';c.fillText('Updated at: '+fmtU(upd),W-8,H+FH/2);
+  if(ch){c.textAlign='left';c.fillStyle='#8a6d00';c.fillText('Highlighted = Recent update',8,H+FH/2)}
+  return cv;
+}
+async function makePdf(cv){
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.93)),jpg=new Uint8Array(await blob.arrayBuffer());
+  const pw=842,m=28,w=pw-2*m,h=w*cv.height/cv.width,ph=Math.ceil(Math.max(595,h+2*m));
+  const x=(pw-w)/2,y=ph-m-h,e=s=>new TextEncoder().encode(s),parts=[],off=[];let len=0;const push=b=>{parts.push(b);len+=b.length};
+  push(e('%PDF-1.4\n'));const obj=(n,b)=>{off[n]=len;push(e(n+' 0 obj\n'+b+'\nendobj\n'))};
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>');
+  obj(3,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${pw} ${ph}]/Resources<</XObject<</Im0 4 0 R>>>>/Contents 5 0 R>>`);
+  off[4]=len;push(e(`4 0 obj\n<</Type/XObject/Subtype/Image/Width ${cv.width}/Height ${cv.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`));push(jpg);push(e('\nendstream\nendobj\n'));
+  const cs=`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`;obj(5,`<</Length ${cs.length}>>\nstream\n${cs}\nendstream`);
+  const xp=len;let xr='xref\n0 6\n0000000000 65535 f \n';for(let i=1;i<=5;i++)xr+=String(off[i]).padStart(10,'0')+' 00000 n \n';
+  push(e(xr+'trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+xp+'\n%%EOF'));
+  return new Blob(parts,{type:'application/pdf'});
+}
+
 /* ---------- events ---------- */
-document.addEventListener('click',async e=>{if(ddOpen&&!e.target.closest('.dd')){ddOpen=false;draw()}const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a;
- if(a==='login')login();else if(a==='logout')auth.signOut();
- else if(a==='tab'){tab=b.dataset.t;note='';if(tab==='roster')ym=curMonth();if(tab==='preview')pvVer={};draw()}
- else if(a==='lock')toggleLock();
- else if(a==='refresh')refreshDay(b.dataset.d);
- else if(a==='dd'){ddOpen=!ddOpen;draw()}
- else if(a==='exp')doExport(b.dataset.k)
- else if(a==='logday'){const d=b.dataset.d;logOpen.has(d)?logOpen.delete(d):logOpen.add(d);draw()}else if(a==='draft')draft();
- else if(a==='clear')clearMonth();
- else if(a==='sync'){tok&&Date.now()<tokExp?syncNow():signIn()}
- else if(a==='syncgo')syncGo();
- else if(a==='synccancel'){pickOpen=false;syncErr='';draw()}
- else if(a==='av'){const id=b.dataset.p,d=b.dataset.d,cur=P[id].avail[d]||'',nx={'':'Y',Y:'N',N:'B',B:''}[cur],base=(SH[id]&&SH[id].avail[d])||'',ov=Object.assign({},(DB[id]||{}).ov);nx===base?delete ov[d]:ov[d]=nx;patch(id,{ov});log('Availability',`Updated ${ord(+d.slice(8))} ${P[id].name} - '${LB[cur]}' to '${LB[nx]}' (${monLabel(d.slice(0,7))})`)}
- else if(a==='new'){log('People','Added a new person');patch('p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),{name:'New person',roles:[],max:3,partner:[],avoid:[],ov:{}})}
- else if(a==='del'){const q=b.dataset.p;if(arm!==q){arm=q;draw();return}arm='';const nm=P[q]?P[q].name:q,was=P[q]&&P[q].sheet;delete DB[q];if(canEdit){fs.collection('people').doc(q).delete().catch(fail);log('People',(was?'Reset edits for ':'Removed ')+nm)}rebuild();draw()}});
-document.addEventListener('change',e=>{const t=e.target,a=t.dataset.a;if(!a)return;const id=t.dataset.p;
- if(a==='month'){ym=t.value;draw()}
- else if(a==='stab'){pickTab=t.value}
- else if(a==='set'){const k=t.dataset.k,sp=k.split('|'),o=R[k],nv=t.value;if(LK[sp[0].slice(0,7)]){draw();return}slot(k,nv);log('Roster',`Updated ${ord(+sp[0].slice(8))} ${CN[sp[1]]} - '${o&&P[o]?P[o].name:'empty'}' to '${nv&&P[nv]?P[nv].name:'empty'}' (${monLabel(sp[0].slice(0,7))})`)}
- else if(a==='pvm'){const st=new Set(pvList());t.checked?st.add(t.dataset.m):st.delete(t.dataset.m);pvSel=[...st].sort();draw()}
- else if(a==='pvv'){pvVer[t.dataset.m]=t.value;draw()}
- else if(a==='chg'){showCh=t.checked;draw()}
- else if(a==='pf'){const f=t.dataset.f;patch(id,{[f]:f==='max'?Math.max(1,+t.value||3):t.value});if(P[id])log('People','Updated '+P[id].name)}
- else if(a==='role'){const s=new Set(P[id].roles);t.checked?s.add(t.dataset.r):s.delete(t.dataset.r);patch(id,{roles:[...s]});log('People','Updated '+P[id].name)}
- else if(a==='pm'){const f=t.dataset.f,s=new Set(P[id][f]);od=id+f;t.checked?s.add(t.dataset.o):s.delete(t.dataset.o);patch(id,{[f]:[...s]});log('People','Updated '+P[id].name)}
- else if(a==='nth'){const s=new Set(P[id].nth),n=+t.dataset.n;t.checked?s.add(n):s.delete(n);patch(id,{nth:[...s].sort()});log('People','Updated '+P[id].name)}});
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='search'){pqRaw=t.value;pq=t.value.trim().toLowerCase();const el=document.getElementById('plist');if(el)el.innerHTML=peopleList()}});
+document.addEventListener('click',async e=>{
+  if(ddOpen&&!e.target.closest('.dd')){ddOpen=false;draw()}
+  const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a;
+  if(a==='login')login();else if(a==='logout')auth.signOut();
+  else if(a==='tab'){tab=b.dataset.t;note='';if(tab==='preview')pvVer={};draw()}
+  else if(a==='lock')toggleLock();
+  else if(a==='refresh')refreshDay(b.dataset.d);
+  else if(a==='dd'){ddOpen=!ddOpen;draw()}
+  else if(a==='exp')doExport(b.dataset.k);
+  else if(a==='logday'){const d=b.dataset.d;logOpen.has(d)?logOpen.delete(d):logOpen.add(d);draw()}
+  else if(a==='draft')draft();
+  else if(a==='clear')clearMonth();
+  else if(a==='sync'){tok&&Date.now()<tokExp?syncNow():signIn()}
+  else if(a==='backup')exportBackup();
+  else if(a==='syncgo')syncGo();
+  else if(a==='synccancel'){pickOpen=false;syncErr='';draw()}
+  else if(a==='av'){const id=b.dataset.p,d=b.dataset.d,cur=P[id].avail[d]||'',nx={'':'Y',Y:'N',N:'B',B:''}[cur],base=(SH[id]&&SH[id].avail[d])||'',ov=Object.assign({},(DB[id]||{}).ov);nx===base?delete ov[d]:ov[d]=nx;patch(id,{ov});log('Availability',`Updated ${ord(+d.slice(8))} ${P[id].name} - '${LB[cur]}' to '${LB[nx]}' (${monLabel(d.slice(0,7))})`)}
+  else if(a==='new'){log('People','Added a new person');patch('p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),{name:'New person',roles:[],max:3,partner:[],avoid:[],ov:{}})}
+  else if(a==='del'){const q=b.dataset.p;if(arm!==q){arm=q;draw();return}arm='';const nm=P[q]?P[q].name:q,was=P[q]&&P[q].sheet;delete DB[q];if(canEdit){fs.collection('people').doc(q).delete().catch(fail);log('People',(was?'Reset edits for ':'Removed ')+nm)}rebuild();draw()}
+});
+document.addEventListener('change',e=>{
+  const t=e.target,a=t.dataset.a;if(!a)return;const id=t.dataset.p;
+  if(a==='month'){ym=t.value;draw()}
+  else if(a==='stab'){pickTab=t.value}
+  else if(a==='set'){const k=t.dataset.k,sp=k.split('|'),o=R[k],nv=t.value;if(LK[sp[0].slice(0,7)]){draw();return}slot(k,nv);log('Roster',`Updated ${ord(+sp[0].slice(8))} ${CN[sp[1]]} - '${o&&P[o]?P[o].name:'empty'}' to '${nv&&P[nv]?P[nv].name:'empty'}' (${monLabel(sp[0].slice(0,7))})`)}
+  else if(a==='pvm'){const st=new Set(pvList());t.checked?st.add(t.dataset.m):st.delete(t.dataset.m);pvSel=[...st].sort();draw()}
+  else if(a==='pvv'){pvVer[t.dataset.m]=t.value;draw()}
+  else if(a==='chg'){showCh=t.checked;draw()}
+  else if(a==='pf'){const f=t.dataset.f;patch(id,{[f]:f==='max'?Math.max(1,+t.value||3):t.value});if(P[id])log('People','Updated '+P[id].name)}
+  else if(a==='role'){const s=new Set(P[id].roles);t.checked?s.add(t.dataset.r):s.delete(t.dataset.r);patch(id,{roles:[...s]});log('People','Updated '+P[id].name)}
+  else if(a==='pm'){const f=t.dataset.f,s=new Set(P[id][f]);od=id+f;t.checked?s.add(t.dataset.o):s.delete(t.dataset.o);patch(id,{[f]:[...s]});log('People','Updated '+P[id].name)}
+  else if(a==='nth'){const s=new Set(P[id].nth),n=+t.dataset.n;t.checked?s.add(n):s.delete(n);patch(id,{nth:[...s].sort()});log('People','Updated '+P[id].name)}
+});
+document.addEventListener('input',e=>{
+  const t=e.target;if(t.dataset&&t.dataset.a==='search'){pqRaw=t.value;pq=t.value.trim().toLowerCase();const el=document.getElementById('plist');if(el)el.innerHTML=peopleList()}
+});
+
 /* ---------- Assistant (editors only) ---------- */
 /* Real names never leave the browser: people are sent to the AI as random codes (P01, P02, ...). */
 const SLN=['Lead','Backup1','Backup2','Piano','Bass','Drum','PA','PPT'],SLX={Lead:0,Backup1:1,Backup2:2,Piano:3,Bass:4,Drum:5,PA:6,PPT:7};
@@ -352,182 +739,239 @@ const SYS_ACT='You turn explicit requests into function calls for a church worsh
 const CH={open:false,msgs:[],hist:[],pending:null,busy:false,last:0,offer:false,root:null,fab:null};
 let AL={code:{},id:{}},aiImpl=null;
 const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),nmOf=q=>q&&P[q]?P[q].name:'(empty)';
-function aliasReset(){const a=ids().slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
- AL={code:{},id:{}};a.forEach((q,i)=>{const c='P'+String(i+1).padStart(2,'0');AL.code[q]=c;AL.id[c]=q})}
+function aliasReset(){const a=ids().slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}AL={code:{},id:{}};a.forEach((q,i)=>{const c='P'+String(i+1).padStart(2,'0');AL.code[q]=c;AL.id[c]=q})}
 function aliasEnsure(){if(!Object.keys(AL.code).length){aliasReset();return}let n=Object.keys(AL.code).length;ids().forEach(q=>{if(!AL.code[q]){n++;const c='P'+String(n).padStart(2,'0');AL.code[q]=c;AL.id[c]=q}})}
-function scrub(text){aliasEnsure();const who={},pairs=[];
- ids().forEach(q=>{const nm=P[q].name.trim(),tk=nm.split(/\s+/),cn=tk[0],v=new Set([nm,cn]);if(cn.length>=3)v.add(cn.slice(-2));tk.slice(1).forEach(x=>{if(x.length>=3)v.add(x)});
-  v.forEach(x=>{if(x.length<2)return;const k=x.toLowerCase();(who[k]=who[k]||new Set()).add(q);pairs.push([x,q])})});
- pairs.sort((a,b)=>b[0].length-a[0].length);let t=String(text);
- pairs.forEach(([x,q])=>{const rep=who[x.toLowerCase()].size>1?'[?]':AL.code[q];t=t.replace(/^[\x00-\x7f]+$/.test(x)?new RegExp('\\b'+escRe(x)+'\\b','gi'):new RegExp(escRe(x),'g'),rep)});return t}
+function scrub(text){
+  aliasEnsure();const who={},pairs=[];
+  ids().forEach(q=>{const nm=P[q].name.trim(),tk=nm.split(/\s+/),cn=tk[0],v=new Set([nm,cn]);if(cn.length>=3)v.add(cn.slice(-2));tk.slice(1).forEach(x=>{if(x.length>=3)v.add(x)});v.forEach(x=>{if(x.length<2)return;const k=x.toLowerCase();(who[k]=who[k]||new Set()).add(q);pairs.push([x,q])})});
+  pairs.sort((a,b)=>b[0].length-a[0].length);let t=String(text);
+  pairs.forEach(([x,q])=>{const rep=who[x.toLowerCase()].size>1?'[?]':AL.code[q];t=t.replace(/^[\x00-\x7f]+$/.test(x)?new RegExp('\\b'+escRe(x)+'\\b','gi'):new RegExp(escRe(x),'g'),rep)});
+  return t;
+}
 const unscrub=t=>String(t).replace(/\bP\d{2,3}\b/g,c=>AL.id[c]&&P[AL.id[c]]?P[AL.id[c]].name:c);
 const codeOf=x=>AL.code[x]||'?',ROLE_NAMES=['Lead','Backup','Piano','Bass','Drum','PA','PPT'];
 function roleTally(m){const lo=add(m+'-01',-WIN_DAYS),hi=m+'-31',t={};ids().forEach(x=>{t[x]={}});Object.keys(R).forEach(k=>{const d=k.slice(0,10);if(d<lo||d>hi||!t[R[k]])return;const r=SL[+k.split('|')[1]];t[R[k]][r]=(t[R[k]][r]||0)+1});return t}
-function simulateFill(m){const saved=Object.assign({},R),empty=[];
- suns(m).forEach(d=>SL.forEach((_,i)=>{if(!at(d,i))empty.push([d,i])}));
- fillPlan(m);const after=Object.assign({},R),left=[],added=[];
- empty.forEach(([d,i])=>{if(after[d+'|'+i]){added.push(d.slice(5)+' '+SLN[i]+'='+codeOf(after[d+'|'+i]));return}
-  const pool=ids().filter(x=>P[x].roles.includes(SL[i]));let why;
-  if(!pool.length)why='nobody has this role';
-  else{const av=pool.filter(x=>P[x].avail[d]==='Y');
-   if(!av.length)why='nobody who can do it is available';
-   else{const rs={};av.forEach(x=>{iss(x,d,i).h.forEach(h=>{const k=/^Avoid /.test(h)?'never-with conflict':h;(rs[k]=rs[k]||[]).push(codeOf(x))})});
-    why='blocked: '+(Object.keys(rs).map(k=>k+' ('+rs[k].join(',')+')').join('; ')||'unknown')}}
-  left.push(d.slice(5)+' '+SLN[i]+': '+why)});
- R=saved;return{total:empty.length,filled:empty.length-left.length,added,left}}
-function buildContext(m,q,deep){aliasEnsure();const ds=suns(m),c=codeOf,
- withRem=/remark|note|备注|備註|request|要求|一起|together|partner|why|为什么|為什麼/i.test(q);
- const L=['Today '+fmtDay(Date.now()).slice(5).replace('/','-')+'. Month '+m+(LK[m]?' LOCKED (Auto-fill, Clear and slot edits are off until unlocked)':'')+'. Sundays: '+ds.map(d=>d.slice(5)).join(' ')+'.'];
- /* only people who matter for this month: they have a role and (are assigned, or are available / unknown on some Sunday) */
- const assigned=new Set();ds.forEach(d=>SL.forEach((_,i)=>{const x=at(d,i);if(x)assigned.add(x)}));
- const rel=new Set(ids().filter(x=>P[x].roles.length&&(assigned.has(x)||ds.some(d=>P[x].avail[d]!=='N'&&P[x].avail[d]!=='B'))));
- [...rel].forEach(x=>P[x].partner.concat(P[x].avoid).forEach(y=>{if(P[y]&&P[y].roles.length)rel.add(y)}));
- const tally=deep?roleTally(m):null,list=ids().filter(x=>rel.has(x));
- L.push(deep?'People: code, roles, limits, availability, roles served (prev '+WIN_DAYS+'d + this month)':'People: code, roles');
- list.forEach(x=>{const p=P[x],t=[c(x),p.roles.join(',')];
-  if(!deep){L.push(t.join(' '));return}
-  if(p.max!==3)t.push('max'+p.max);if(p.partner.length)t.push('with:'+p.partner.map(c).join(','));if(p.avoid.length)t.push('never-with:'+p.avoid.map(c).join(','));if(p.nth.length)t.push('only Sunday no. '+p.nth.join(','));
-  t.push(ds.map(d=>({Y:'Y',N:'N',B:'B'}[p.avail[d]]||'-')).join(''));
-  const h=Object.keys(tally[x]).map(r=>r+tally[x][r]).join(' ');if(h)t.push('hist '+h);
-  if(withRem&&p.remarks)t.push('note: '+scrub(p.remarks).slice(0,80));L.push(t.join(' | '))});
- L.push('Roster:');ds.forEach(d=>L.push(d.slice(5)+' '+SL.map((_,i)=>{const x=at(d,i);return SLN[i]+'='+(x&&AL.code[x]?AL.code[x]:'-')}).join(' ')));
- if(!deep)return L.join('\n');
- const pr=[];ds.forEach(d=>SL.forEach((_,i)=>{const x=at(d,i);if(x&&P[x]){const h=iss(x,d,i).h;if(h.length)pr.push(d.slice(5)+' '+SLN[i]+' '+c(x)+': '+scrub(h.join(', ')).toLowerCase())}}));
- if(pr.length){L.push('Rule problems now:');pr.forEach(x=>L.push(x))}
- const ld={};ds.forEach(d=>SL.forEach((_,i)=>{const x=at(d,i);if(x)ld[x]=(ld[x]||0)+1}));
- const lds=Object.keys(ld).filter(x=>P[x]).map(x=>c(x)+' '+ld[x]);if(lds.length)L.push('Services this month: '+lds.join(', '));
- L.push('Available by role (people with the role who are free):');
- ROLE_NAMES.forEach(r=>L.push(r+': '+ds.map(d=>d.slice(5)+' '+(ids().filter(x=>P[x].roles.includes(r)&&P[x].avail[d]==='Y').map(c).join(',')||'none')).join(' | ')));
- const sim=simulateFill(m);
- if(sim.total){L.push('Auto-fill simulation (not applied): fills '+sim.filled+' of '+sim.total+' empty slots'+(sim.added.length?': '+sim.added.join(', '):'')+'.');
-  if(sim.left.length){L.push('Would stay empty:');sim.left.forEach(x=>L.push(x))}}
- return L.join('\n')}
+function simulateFill(m){
+  const saved=Object.assign({},R),empty=[],b2b=new Set();
+  suns(m).forEach(d=>SL.forEach((_,i)=>{if(!at(d,i))empty.push([d,i])}));
+  fillPlan(m,b2b);const after=Object.assign({},R),left=[],added=[];
+  empty.forEach(([d,i])=>{
+    const key=d+'|'+i;
+    if(after[key]){added.push(d.slice(5)+' '+SLN[i]+'='+codeOf(after[key])+(b2b.has(key)?' (b2b)':''));return}
+    const pool=ids().filter(x=>P[x].roles.includes(SL[i]));let why;
+    if(!pool.length)why='nobody has this role';
+    else{
+      const av=pool.filter(x=>P[x].avail[d]==='Y');
+      if(!av.length)why='nobody who can do it is available';
+      else{const rs={};av.forEach(x=>{iss(x,d,i).h.forEach(h=>{const k=/^Avoid /.test(h)?'never-with conflict':h;(rs[k]=rs[k]||[]).push(codeOf(x))})});why='blocked: '+(Object.keys(rs).map(k=>k+' ('+rs[k].join(',')+')').join('; ')||'unknown')}
+    }
+    left.push(d.slice(5)+' '+SLN[i]+': '+why);
+  });
+  R=saved;return{total:empty.length,filled:empty.length-left.length,added,left};
+}
+function buildContext(m,q,deep){
+  aliasEnsure();const ds=suns(m),c=codeOf,withRem=/remark|note|备注|備註|request|要求|一起|together|partner|why|为什么|為什麼/i.test(q);
+  const L=['Today '+fmtDay(Date.now()).slice(5).replace('/','-')+'. Month '+m+(LK[m]?' LOCKED (Auto-fill, Clear and slot edits are off until unlocked)':'')+'. Sundays: '+ds.map(d=>d.slice(5)).join(' ')+'.'];
+  /* only people who matter for this month: they have a role and (are assigned, or are available / unknown on some Sunday) */
+  const assigned=new Set();ds.forEach(d=>SL.forEach((_,i)=>{const x=at(d,i);if(x)assigned.add(x)}));
+  const rel=new Set(ids().filter(x=>P[x].roles.length&&(assigned.has(x)||ds.some(d=>P[x].avail[d]!=='N'&&P[x].avail[d]!=='B'))));
+  [...rel].forEach(x=>P[x].partner.concat(P[x].avoid).forEach(y=>{if(P[y]&&P[y].roles.length)rel.add(y)}));
+  const tally=deep?roleTally(m):null,list=ids().filter(x=>rel.has(x));
+  L.push(deep?'People: code, roles, limits, availability, roles served (prev '+WIN_DAYS+'d + this month)':'People: code, roles');
+  list.forEach(x=>{
+    const p=P[x],t=[c(x),p.roles.join(',')];
+    if(!deep){L.push(t.join(' '));return}
+    if(p.max!==3)t.push('max'+p.max);if(p.partner.length)t.push('with:'+p.partner.map(c).join(','));if(p.avoid.length)t.push('never-with:'+p.avoid.map(c).join(','));if(p.nth.length)t.push('only Sunday no. '+p.nth.join(','));
+    t.push(ds.map(d=>({Y:'Y',N:'N',B:'B'}[p.avail[d]]||'-')).join(''));
+    const h=Object.keys(tally[x]).map(r=>r+tally[x][r]).join(' ');if(h)t.push('hist '+h);
+    if(withRem&&p.remarks)t.push('note: '+scrub(p.remarks).slice(0,80));
+    L.push(t.join(' | '));
+  });
+  L.push('Roster:');ds.forEach(d=>L.push(d.slice(5)+' '+SL.map((_,i)=>{const x=at(d,i);return SLN[i]+'='+(x&&AL.code[x]?AL.code[x]:'-')}).join(' ')));
+  if(!deep)return L.join('\n');
+  const pr=[];ds.forEach(d=>SL.forEach((_,i)=>{const x=at(d,i);if(x&&P[x]){const h=iss(x,d,i).h;if(h.length)pr.push(d.slice(5)+' '+SLN[i]+' '+c(x)+': '+scrub(h.join(', ')).toLowerCase())}}));
+  if(pr.length){L.push('Rule problems now:');pr.forEach(x=>L.push(x))}
+  const ld={};ds.forEach(d=>SL.forEach((_,i)=>{const x=at(d,i);if(x)ld[x]=(ld[x]||0)+1}));
+  const lds=Object.keys(ld).filter(x=>P[x]).map(x=>c(x)+' '+ld[x]);if(lds.length)L.push('Services this month: '+lds.join(', '));
+  L.push('Available by role (people with the role who are free):');
+  ROLE_NAMES.forEach(r=>L.push(r+': '+ds.map(d=>d.slice(5)+' '+(ids().filter(x=>P[x].roles.includes(r)&&P[x].avail[d]==='Y').map(c).join(',')||'none')).join(' | ')));
+  const sim=simulateFill(m);
+  if(sim.total){L.push('Auto-fill simulation (not applied): fills '+sim.filled+' of '+sim.total+' empty slots'+(sim.added.length?': '+sim.added.join(', '):'')+'.');if(sim.left.length){L.push('Would stay empty:');sim.left.forEach(x=>L.push(x))}}
+  return L.join('\n');
+}
+
 /* ---- turn the AI's function calls into a list the editor must confirm ---- */
-const isSun=d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return false;const t=new Date(d+'T00:00:00Z');return !isNaN(t)&&t.toISOString().slice(0,10)===d&&t.getUTCDay()===0},isMon=m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m||'');
+const isSun=d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return false;const t=new Date(d+'T00:00:00Z');return!isNaN(t)&&t.toISOString().slice(0,10)===d&&t.getUTCDay()===0},isMon=m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m||'');
 const pidOf=c=>{const id=AL.id[String(c||'').toUpperCase()];return id&&P[id]?id:null};
 const chatLog=msg=>log('Chat',msg);
-function buildActions(calls){const items=[],errors=[];
- (calls||[]).forEach(cl=>{const a=cl.args||{},err=t=>errors.push(t);
-  if(cl.name==='assign_slot'){const d=a.date,i=SLX[a.slot];if(!isSun(d)||i==null){err('Unclear date or slot.');return}
-   if(LK[d.slice(0,7)]){err(monLabel(d.slice(0,7))+' is locked.');return}
-   const none=/^none$/i.test(a.person||''),q=none?'':pidOf(a.person);if(!none&&!q){err('Unknown person.');return}
-   const old=at(d,i)||'',warn=q?iss(q,d,i).h:[];
-   items.push({text:fmt(d)+' '+CN[i]+': '+nmOf(old)+' → '+(q?nmOf(q):'(empty)'),warn,run:()=>{slot(d+'|'+i,q);chatLog("Updated "+ord(+d.slice(8))+' '+CN[i]+" - '"+(old?nmOf(old):'empty')+"' to '"+(q?nmOf(q):'empty')+"' ("+monLabel(d.slice(0,7))+')')}})}
-  else if(cl.name==='set_availability'){const d=a.date,q=pidOf(a.person),nx={Yes:'Y',No:'N',Busy:'B',Blank:''}[a.value];if(!isSun(d)||!q||nx===undefined){err('Unclear person, date or value.');return}
-   const cur=P[q].avail[d]||'';if(cur===nx){err(nmOf(q)+' is already '+LB[cur]+' on '+fmt(d)+'.');return}
-   items.push({text:nmOf(q)+' '+fmt(d)+': '+LB[cur]+' → '+LB[nx],warn:[],run:()=>{const base=(SH[q]&&SH[q].avail[d])||'',ov=Object.assign({},(DB[q]||{}).ov);nx===base?delete ov[d]:ov[d]=nx;patch(q,{ov});chatLog('Updated '+ord(+d.slice(8))+' '+nmOf(q)+" - '"+LB[cur]+"' to '"+LB[nx]+"' ("+monLabel(d.slice(0,7))+')')}})}
-  else if(cl.name==='refresh_sunday'){const d=a.date;if(!isSun(d)){err('Unclear date.');return}if(LK[d.slice(0,7)]){err(monLabel(d.slice(0,7))+' is locked.');return}
-   items.push({text:'Refresh '+fmt(d)+': replace people who can’t serve (no names cleared, no empty slots filled)',warn:[],run:()=>refreshDay(d)})}
-  else if(cl.name==='auto_fill_month'||cl.name==='clear_month'){const m=a.month;if(!isMon(m)){err('Unclear month.');return}if(LK[m]){err(monLabel(m)+' is locked.');return}
-   const clr=cl.name==='clear_month';items.push({text:(clr?'Clear every name in ':'Auto-fill empty slots in ')+monLabel(m),warn:clr?['This removes all names for the month']:[],run:()=>{const keep=ym;ym=m;clr?clearMonth():draft();ym=keep;draw()}})}
-  else if(cl.name==='set_lock'){const m=a.month,want=a.locked===true||a.locked==='true';if(!isMon(m)){err('Unclear month.');return}
-   if(!!LK[m]===want){err(monLabel(m)+' is already '+(want?'locked':'unlocked')+'.');return}
-   items.push({text:(want?'Lock ':'Unlock ')+monLabel(m),warn:[],run:()=>{const keep=ym;ym=m;toggleLock();ym=keep;draw()}})}
-  else err('Unknown action.')});
- return{items,errors}}
-function wantsAction(q){const t=String(q).trim();
- if(/\b(should|whether|if i|what if|would it|is it (ok|good|better))\b|是否|要不要|该不该|应不应该|如果|会不会|有没有必要/i.test(t))return false;
- if(/^(please |pls |can you |could you |kindly )?(swap|assign|replace|put|move|set|change|update|clear|lock|unlock|refresh|auto[- ]?fill|fill|rotate)\b/i.test(t))return true;
- return /\b(apply|do it|go ahead|execute|confirm|prepare (the |these |those )?changes?|make (the |these |those )?changes?)\b|帮我(?!检查|查|看|分析|评估|比较|想|解释|算|判断|回答)|请(你)?(帮我)?(改|换|排|填|清|锁|执行|应用)|换成|改成|排到|排成|填满|填好|清空|锁定|解锁|执行|套用|应用|照做|做吧|就这样|开始排/i.test(t)}
-function fixedCommand(q){const t=q.trim();let m;
- if(m=/^(refresh|刷新)\s*(\d{1,2})[\/\-.](\d{1,2})$/i.exec(t)){const a=+m[2],b=+m[3],day=b>12&&a<=12?b:a,mon=b>12&&a<=12?a:b;return[{name:'refresh_sunday',args:{date:ym.slice(0,4)+'-'+p2(mon)+'-'+p2(day)}}]}
- if(/^(lock|锁定|锁)$/i.test(t))return[{name:'set_lock',args:{month:ym,locked:true}}];
- if(/^(unlock|解锁)$/i.test(t))return[{name:'set_lock',args:{month:ym,locked:false}}];
- return null}
-function aiErr(e){const s=String((e&&(e.message||e.code))||e),d='\n(details: '+s.replace(/\s+/g,' ').slice(0,180)+')';
- if(/App ?Check/i.test(s))return(/^PASTE/.test(APPCHECK_KEY)?'Firebase AI Logic needs App Check and the App Check key is not set yet. Create a reCAPTCHA Enterprise key, register it in Firebase → App Check, and paste it into APPCHECK_KEY in index.html (steps are in the README).':'App Check rejected this website. Make sure the reCAPTCHA key lists this website’s domain and that this web app is registered in Firebase → App Check with the same key.')+d;
- if(/Failed to fetch|Failed to load module|Importing a module script failed|dynamically imported module|NetworkError|net::ERR/i.test(s))return'Couldn’t load the AI library. Check your connection and try again.'+d;
- if(/\b429\b|RESOURCE_EXHAUSTED|quota|too many requests|rate.?limit/i.test(s))return'The free AI quota is used up for now (all models were tried). Try again later, or use the quick buttons.'+d;
- if(/PERMISSION_DENIED|\b403\b|not been used|not enabled|api-not-enabled|API.?key|referrer/i.test(s))return'The AI is blocked for this project or website. Check that Firebase AI Logic is enabled with the Gemini Developer API and that the API key allows this website.'+d;
- return'AI error.'+d}
+function buildActions(calls){
+  const items=[],errors=[];
+  (calls||[]).forEach(cl=>{
+    const a=cl.args||{},err=t=>errors.push(t);
+    if(cl.name==='assign_slot'){
+      const d=a.date,i=SLX[a.slot];if(!isSun(d)||i==null){err('Unclear date or slot.');return}
+      if(LK[d.slice(0,7)]){err(monLabel(d.slice(0,7))+' is locked.');return}
+      const none=/^none$/i.test(a.person||''),q=none?'':pidOf(a.person);if(!none&&!q){err('Unknown person.');return}
+      const old=at(d,i)||'',warn=q?iss(q,d,i).h:[];
+      items.push({text:fmt(d)+' '+CN[i]+': '+nmOf(old)+' → '+(q?nmOf(q):'(empty)'),warn,run:()=>{slot(d+'|'+i,q);chatLog("Updated "+ord(+d.slice(8))+' '+CN[i]+" - '"+(old?nmOf(old):'empty')+"' to '"+(q?nmOf(q):'empty')+"' ("+monLabel(d.slice(0,7))+')')}});
+    }else if(cl.name==='set_availability'){
+      const d=a.date,q=pidOf(a.person),nx={Yes:'Y',No:'N',Busy:'B',Blank:''}[a.value];if(!isSun(d)||!q||nx===undefined){err('Unclear person, date or value.');return}
+      const cur=P[q].avail[d]||'';if(cur===nx){err(nmOf(q)+' is already '+LB[cur]+' on '+fmt(d)+'.');return}
+      items.push({text:nmOf(q)+' '+fmt(d)+': '+LB[cur]+' → '+LB[nx],warn:[],run:()=>{const base=(SH[q]&&SH[q].avail[d])||'',ov=Object.assign({},(DB[q]||{}).ov);nx===base?delete ov[d]:ov[d]=nx;patch(q,{ov});chatLog('Updated '+ord(+d.slice(8))+' '+nmOf(q)+" - '"+LB[cur]+"' to '"+LB[nx]+"' ("+monLabel(d.slice(0,7))+')')}});
+    }else if(cl.name==='refresh_sunday'){
+      const d=a.date;if(!isSun(d)){err('Unclear date.');return}if(LK[d.slice(0,7)]){err(monLabel(d.slice(0,7))+' is locked.');return}
+      items.push({text:'Refresh '+fmt(d)+': replace people who can’t serve (no names cleared, no empty slots filled)',warn:[],run:()=>refreshDay(d)});
+    }else if(cl.name==='auto_fill_month'||cl.name==='clear_month'){
+      const m=a.month;if(!isMon(m)){err('Unclear month.');return}if(LK[m]){err(monLabel(m)+' is locked.');return}
+      const clr=cl.name==='clear_month';items.push({text:(clr?'Clear every name in ':'Auto-fill empty slots in ')+monLabel(m),warn:clr?['This removes all names for the month']:[],run:()=>{const keep=ym;ym=m;clr?clearMonth():draft();ym=keep;draw()}});
+    }else if(cl.name==='set_lock'){
+      const m=a.month,want=a.locked===true||a.locked==='true';if(!isMon(m)){err('Unclear month.');return}
+      if(!!LK[m]===want){err(monLabel(m)+' is already '+(want?'locked':'unlocked')+'.');return}
+      items.push({text:(want?'Lock ':'Unlock ')+monLabel(m),warn:[],run:()=>{const keep=ym;ym=m;toggleLock();ym=keep;draw()}});
+    }else err('Unknown action.');
+  });
+  return{items,errors};
+}
+function wantsAction(q){
+  const t=String(q).trim();
+  if(/\b(should|whether|if i|what if|would it|is it (ok|good|better))\b|是否|要不要|该不该|应不应该|如果|会不会|有没有必要/i.test(t))return false;
+  if(/^(please |pls |can you |could you |kindly )?(swap|assign|replace|put|move|set|change|update|clear|lock|unlock|refresh|auto[- ]?fill|fill|rotate)\b/i.test(t))return true;
+  return /\b(apply|do it|go ahead|execute|confirm|prepare (the |these |those )?changes?|make (the |these |those )?changes?)\b|帮我(?!检查|查|看|分析|评估|比较|想|解释|算|判断|回答)|请(你)?(帮我)?(改|换|排|填|清|锁|执行|应用)|换成|改成|排到|排成|填满|填好|清空|锁定|解锁|执行|套用|应用|照做|做吧|就这样|开始排/i.test(t);
+}
+function fixedCommand(q){
+  const t=q.trim();let m;
+  if(m=/^(refresh|刷新)\s*(\d{1,2})[\/\-.](\d{1,2})$/i.exec(t)){const a=+m[2],b=+m[3],day=b>12&&a<=12?b:a,mon=b>12&&a<=12?a:b;return[{name:'refresh_sunday',args:{date:ym.slice(0,4)+'-'+p2(mon)+'-'+p2(day)}}]}
+  if(/^(lock|锁定|锁)/i.test(t))return[{name:'set_lock',args:{month:ym,locked:true}}];
+  if(/(unlock|解锁)/i.test(t))return[{name:'set_lock',args:{month:ym,locked:false}}];
+  return null;
+}
+function aiErr(e){
+  const s=String((e&&(e.message||e.code))||e),d='\n(details: '+s.replace(/\s+/g,' ').slice(0,180)+')';
+  if(/App ?Check/i.test(s))return(/^PASTE/.test(APPCHECK_KEY)?'Firebase AI Logic needs App Check and the App Check key is not set yet. Create a reCAPTCHA Enterprise key, register it in Firebase → App Check, and paste it into APPCHECK_KEY in index.html (steps are in the README).':'App Check rejected this website. Make sure the reCAPTCHA key lists this website’s domain and that this web app is registered in Firebase → App Check with the same key.')+d;
+  if(/Failed to fetch|Failed to load module|Importing a module script failed|dynamically imported module|NetworkError|net::ERR/i.test(s))return'Couldn’t load the AI library. Check your connection and try again.'+d;
+  if(/\b429\b|RESOURCE_EXHAUSTED|quota|too many requests|rate.?limit/i.test(s))return'The free AI quota is used up for now (all models were tried). Try again later, or use the quick buttons.'+d;
+  if(/PERMISSION_DENIED|\b403\b|not been used|not enabled|api-not-enabled|API.?key|referrer/i.test(s))return'The AI is blocked for this project or website. Check that Firebase AI Logic is enabled with the Gemini Developer API and that the API key allows this website.'+d;
+  return'AI error.'+d;
+}
+
 /* ---- the AI (loaded only when first used) ---- */
-async function ensureAI(){if(aiImpl)return;
- const[A,M,C]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-ai.js'),import(SDK+'firebase-app-check.js')]);
- const app=A.initializeApp(firebaseConfig,'ai-chat');
- if(!/^PASTE/.test(APPCHECK_KEY))C.initializeAppCheck(app,{provider:new C.ReCaptchaEnterpriseProvider(APPCHECK_KEY),isTokenAutoRefreshEnabled:true});
- const ai=M.getAI(app,{backend:new M.GoogleAIBackend()}),S=M.Schema,str=d=>S.string({description:d});
- const tools=[{functionDeclarations:[
-  {name:'assign_slot',description:'Put one person in one slot on a Sunday, or clear the slot with person "none".',parameters:S.object({properties:{date:str('Sunday, YYYY-MM-DD'),slot:S.enumString({enum:SLN}),person:str('person code such as P07, or none')}})},
-  {name:'set_availability',description:'Set one person availability on a Sunday.',parameters:S.object({properties:{person:str('person code'),date:str('Sunday, YYYY-MM-DD'),value:S.enumString({enum:['Yes','No','Busy','Blank']})}})},
-  {name:'refresh_sunday',description:'Replace people who cannot serve on a Sunday. Never clears names and never fills empty slots.',parameters:S.object({properties:{date:str('Sunday, YYYY-MM-DD')}})},
-  {name:'auto_fill_month',description:'Auto-fill the empty slots of a month.',parameters:S.object({properties:{month:str('YYYY-MM')}})},
-  {name:'clear_month',description:'Clear every name in a month.',parameters:S.object({properties:{month:str('YYYY-MM')}})},
-  {name:'set_lock',description:'Lock or unlock the roster of a month.',parameters:S.object({properties:{month:str('YYYY-MM'),locked:S.boolean()}})}]}];
- const TL=M.ThinkingLevel,think=TL?{thinkingConfig:{thinkingLevel:TL.MEDIUM||TL.HIGH||TL.LOW}}:{};
- const build=(name,act,th)=>M.getGenerativeModel(ai,Object.assign({model:name,systemInstruction:act?SYS_ACT:SYS_ASK,generationConfig:Object.assign({maxOutputTokens:act?1024:12000},th?think:{})},act?{tools}:{}));
- aiImpl=(contents,act)=>withFallback(act?MODELS_ACT:MODELS_ASK,async name=>{
-   const run=async th=>{const rs=(await build(name,act,th).generateContent({contents})).response;let calls=[],text='';
-    try{calls=(rs.functionCalls&&rs.functionCalls())||[]}catch(e){}try{text=rs.text()}catch(e){}return{text,calls}};
-   try{return await run(!act)}catch(e){if(!act&&/thinking/i.test(String((e&&e.message)||e)))return run(false);throw e}})}
+async function ensureAI(){
+  if(aiImpl)return;
+  const[A,M,C]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-ai.js'),import(SDK+'firebase-app-check.js')]);
+  const app=A.initializeApp(firebaseConfig,'ai-chat');
+  if(!/^PASTE/.test(APPCHECK_KEY))C.initializeAppCheck(app,{provider:new C.ReCaptchaEnterpriseProvider(APPCHECK_KEY),isTokenAutoRefreshEnabled:true});
+  const ai=M.getAI(app,{backend:new M.GoogleAIBackend()}),S=M.Schema,str=d=>S.string({description:d});
+  const tools=[{functionDeclarations:[
+    {name:'assign_slot',description:'Put one person in one slot on a Sunday, or clear the slot with person "none".',parameters:S.object({properties:{date:str('Sunday, YYYY-MM-DD'),slot:S.enumString({enum:SLN}),person:str('person code such as P07, or none')}})},
+    {name:'set_availability',description:'Set one person availability on a Sunday.',parameters:S.object({properties:{person:str('person code'),date:str('Sunday, YYYY-MM-DD'),value:S.enumString({enum:['Yes','No','Busy','Blank']})}})},
+    {name:'refresh_sunday',description:'Replace people who cannot serve on a Sunday. Never clears names and never fills empty slots.',parameters:S.object({properties:{date:str('Sunday, YYYY-MM-DD')}})},
+    {name:'auto_fill_month',description:'Auto-fill the empty slots of a month.',parameters:S.object({properties:{month:str('YYYY-MM')}})},
+    {name:'clear_month',description:'Clear every name in a month.',parameters:S.object({properties:{month:str('YYYY-MM')}})},
+    {name:'set_lock',description:'Lock or unlock the roster of a month.',parameters:S.object({properties:{month:str('YYYY-MM'),locked:S.boolean()}})}
+  ]}];
+  const TL=M.ThinkingLevel,think=TL?{thinkingConfig:{thinkingLevel:TL.MEDIUM||TL.HIGH||TL.LOW}}:{};
+  const build=(name,act,th)=>M.getGenerativeModel(ai,Object.assign({model:name,systemInstruction:act?SYS_ACT:SYS_ASK,generationConfig:Object.assign({maxOutputTokens:act?1024:12000},th?think:{})},act?{tools}:{}));
+  aiImpl=(contents,act)=>withFallback(act?MODELS_ACT:MODELS_ASK,async name=>{
+    const run=async th=>{const rs=(await build(name,act,th).generateContent({contents})).response;let calls=[],text='';try{calls=(rs.functionCalls&&rs.functionCalls())||[]}catch(e){}try{text=rs.text()}catch(e){}return{text,calls}};
+    try{return await run(!act)}catch(e){if(!act&&/thinking/i.test(String((e&&e.message)||e)))return run(false);throw e}
+  });
+}
 const modelIdx={};
 const fallbackable=e=>{const m=String((e&&e.message)||e);return!/App ?Check/i.test(m)&&/\b429\b|RESOURCE_EXHAUSTED|quota|\b404\b|not.?found|not supported|unsupported|billing|free tier|\b50[0-4]\b|UNAVAILABLE|overloaded|high demand|INTERNAL|timeout|timed out|deadline/i.test(m)};
 const withTimeout=(p,ms)=>{let t;return Promise.race([p,new Promise((_,rej)=>{t=setTimeout(()=>rej(new Error('timeout after '+Math.round(ms/1000)+'s')),ms)})]).finally(()=>clearTimeout(t))};
-async function withFallback(models,call,ms){const key=models.join(),st=modelIdx[key]||0,skipped=[];let last;
- for(let k=0;k<models.length;k++){const i=(st+k)%models.length;
-  try{const r=await withTimeout(call(models[i]),ms||60000);modelIdx[key]=i;if(skipped.length&&r&&typeof r==='object')r.note='Answered by '+models[i]+'. Skipped: '+skipped.join('; ')+'.';return r}
-  catch(e){last=e;if(fallbackable(e)){skipped.push(models[i]+' ('+String((e&&e.message)||e).replace(/\s+/g,' ').slice(0,90)+')');continue}throw e}}throw last}
+async function withFallback(models,call,ms){
+  const key=models.join(),st=modelIdx[key]||0,skipped=[];let last;
+  for(let k=0;k<models.length;k++){
+    const i=(st+k)%models.length;
+    try{const r=await withTimeout(call(models[i]),ms||60000);modelIdx[key]=i;if(skipped.length&&r&&typeof r==='object')r.note='Answered by '+models[i]+'. Skipped: '+skipped.join('; ')+'.';return r}
+    catch(e){last=e;if(fallbackable(e)){skipped.push(models[i]+' ('+String((e&&e.message)||e).replace(/\s+/g,' ').slice(0,90)+')');continue}throw e}
+  }
+  throw last;
+}
+
 /* ---- chat flow ---- */
 function addMsg(r,t){CH.msgs.push({r,t});if(CH.msgs.length>60)CH.msgs.shift();renderChat()}
-async function chatSend(raw){const q=String(raw||'').trim().slice(0,300);if(!q||CH.busy||!canEdit)return;
- CH.pending=null;CH.offer=false;addMsg('u',q);
- const fx=fixedCommand(q);if(fx){propose(fx,'');return}
- if(Date.now()-CH.last<2000){addMsg('a','Please wait a moment between messages.');return}
- CH.last=Date.now();CH.busy=true;renderChat();
- try{const act=wantsAction(q);await ensureAI();aliasEnsure();const user=scrub(q),ctx=buildContext(ym,q,!act);
-  const contents=CH.hist.slice(-4).map(h=>({role:h.r,parts:[{text:h.t}]})).concat([{role:'user',parts:[{text:ctx+'\nQuestion: '+user}]}]);
-  const out=await aiImpl(contents,act);
-  CH.hist.push({r:'user',t:user},{r:'model',t:(out.text||'(prepared changes)').slice(0,1200)});
-  CH.busy=false;CH.offer=!act&&!!out.text;propose(out.calls||[],out.text||'');if(out.note)addMsg('n',out.note)}
- catch(e){CH.busy=false;try{console.error('Assistant error',e)}catch(x){}addMsg('a',aiErr(e))}}
-function propose(calls,text){const say=text?unscrub(text):'';if(!calls.length){addMsg('a',say||'I didn’t get an answer. Try asking in a different way.');return}
- const p=buildActions(calls);if(say)CH.msgs.push({r:'a',t:say});
- if(!p.items.length){addMsg('a',p.errors.join(' ')||'Nothing to change.');return}
- CH.pending=p;renderChat()}
-function chatApply(){const p=CH.pending;if(!p||!canEdit)return;CH.pending=null;let n=0;
- p.items.forEach(it=>{try{it.run();n++}catch(e){}});
- chatLog('Confirmed '+n+' action(s): '+p.items.map(i=>i.text).join('; ').slice(0,300));addMsg('a','Done. '+n+' change(s) applied.')}
+async function chatSend(raw){
+  const q=String(raw||'').trim().slice(0,300);if(!q||CH.busy||!canEdit)return;
+  CH.pending=null;CH.offer=false;addMsg('u',q);
+  const fx=fixedCommand(q);if(fx){propose(fx,'');return}
+  if(Date.now()-CH.last<2000){addMsg('a','Please wait a moment between messages.');return}
+  CH.last=Date.now();CH.busy=true;renderChat();
+  try{
+    const act=wantsAction(q);await ensureAI();aliasEnsure();const user=scrub(q),ctx=buildContext(ym,q,!act);
+    const contents=CH.hist.slice(-4).map(h=>({role:h.r,parts:[{text:h.t}]})).concat([{role:'user',parts:[{text:ctx+'\nQuestion: '+user}]}]);
+    const out=await aiImpl(contents,act);
+    CH.hist.push({r:'user',t:user},{r:'model',t:(out.text||'(prepared changes)').slice(0,1200)});
+    CH.busy=false;CH.offer=!act&&!!out.text;propose(out.calls||[],out.text||'');if(out.note)addMsg('n',out.note);
+  }catch(e){CH.busy=false;try{console.error('Assistant error',e)}catch(x){}addMsg('a',aiErr(e))}
+}
+function propose(calls,text){
+  const say=text?unscrub(text):'';if(!calls.length){addMsg('a',say||'I didn’t get an answer. Try asking in a different way.');return}
+  const p=buildActions(calls);if(say)CH.msgs.push({r:'a',t:say});
+  if(!p.items.length){addMsg('a',p.errors.join(' ')||'Nothing to change.');return}
+  CH.pending=p;renderChat();
+}
+function chatApply(){
+  const p=CH.pending;if(!p||!canEdit)return;CH.pending=null;let n=0;
+  p.items.forEach(it=>{try{it.run();n++}catch(e){}});
+  chatLog('Confirmed '+n+' action(s): '+p.items.map(i=>i.text).join('; ').slice(0,300));
+  addMsg('a','Done. '+n+' change(s) applied.');
+}
+
 /* ---- quick buttons (no AI, nothing sent anywhere) ---- */
-function quick(kind){const ds=suns(ym),L=[];
- if(kind==='empty'){ds.forEach(d=>{const e=SL.map((_,i)=>i).filter(i=>!at(d,i)).map(i=>CN[i]);if(e.length)L.push(fmt(d)+': '+e.join(', '))});return L.length?'Empty slots in '+monLabel(ym)+':\n'+L.join('\n'):'No empty slots in '+monLabel(ym)+'.'}
- if(kind==='count'){const r=ids().map(q=>[q,cnt(q,ym),cntWin(q,ym),cnt(q,ym.slice(0,4))]).filter(x=>x[1]||x[2]||x[3]).sort((a,b)=>b[1]-a[1]||b[2]-a[2]||b[3]-a[3]);return r.length?'Services (month / '+WIN_DAYS+'d / year):\n'+r.map(x=>nmOf(x[0])+': '+x[1]+' / '+x[2]+' / '+x[3]).join('\n'):'No services yet.'}
- ds.forEach(d=>SL.forEach((_,i)=>{const q=at(d,i);if(q&&P[q]){const h=iss(q,d,i).h;if(h.length)L.push(fmt(d)+' '+CN[i]+' '+nmOf(q)+': '+h.join(', '))}}));
- return L.length?'Problems in '+monLabel(ym)+':\n'+L.join('\n'):'No problems found in '+monLabel(ym)+'.'}
+function quick(kind){
+  const ds=suns(ym),L=[];
+  if(kind==='empty'){ds.forEach(d=>{const e=SL.map((_,i)=>i).filter(i=>!at(d,i)).map(i=>CN[i]);if(e.length)L.push(fmt(d)+': '+e.join(', '))});return L.length?'Empty slots in '+monLabel(ym)+':\n'+L.join('\n'):'No empty slots in '+monLabel(ym)+'.'}
+  if(kind==='count'){const r=ids().map(q=>[q,cnt(q,ym),cntWin(q,ym),cnt(q,ym.slice(0,4))]).filter(x=>x[1]||x[2]||x[3]).sort((a,b)=>b[1]-a[1]||b[2]-a[2]||b[3]-a[3]);return r.length?'Services (month / '+WIN_DAYS+'d / year):\n'+r.map(x=>nmOf(x[0])+': '+x[1]+' / '+x[2]+' / '+x[3]).join('\n'):'No services yet.'}
+  ds.forEach(d=>SL.forEach((_,i)=>{const q=at(d,i);if(q&&P[q]){const h=iss(q,d,i).h;if(h.length)L.push(fmt(d)+' '+CN[i]+' '+nmOf(q)+': '+h.join(', '))}}));
+  return L.length?'Problems in '+monLabel(ym)+':\n'+L.join('\n'):'No problems found in '+monLabel(ym)+'.';
+}
 function chatClick(c){
- if(c==='close'){CH.open=false;chatVis()}
- else if(c==='clear'){CH.msgs=[];CH.hist=[];CH.pending=null;aliasReset();renderChat()}
- else if(c==='send'){const i=document.getElementById('cinput');if(i){const v=i.value;i.value='';chatSend(v)}}
- else if(c==='ok')chatApply();
- else if(c==='no'){CH.pending=null;addMsg('a','Cancelled.')}
- else if(c==='prep')chatSend('Apply the changes you suggested above.');
- else if(c==='q-rot')chatSend('Check role rotation for this month: who repeats the same role, who is underused, whether anyone breaks the rest or monthly rules, and whether Auto-fill is good enough or I should adjust by hand.');
- else if(c.indexOf('q-')===0){addMsg('a',quick(c.slice(2)))}}
+  if(c==='close'){CH.open=false;chatVis()}
+  else if(c==='clear'){CH.msgs=[];CH.hist=[];CH.pending=null;aliasReset();renderChat()}
+  else if(c==='send'){const i=document.getElementById('cinput');if(i){const v=i.value;i.value='';chatSend(v)}}
+  else if(c==='ok')chatApply();
+  else if(c==='no'){CH.pending=null;addMsg('a','Cancelled.')}
+  else if(c==='prep')chatSend('Apply the changes you suggested above.');
+  else if(c==='q-rot')chatSend('Check role rotation for this month: who repeats the same role, who is underused, whether anyone breaks the rest or monthly rules, and whether Auto-fill is good enough or I should adjust by hand.');
+  else if(c.indexOf('q-')===0){addMsg('a',quick(c.slice(2)))}
+}
 function fmtMsg(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|\n)[ \t]*[*-] /g,'$1• ').replace(/(^|[\s(])\*(\S[^*\n]*?)\*(?=[\s).,;:!?]|$)/g,'$1<i>$2</i>')}
-function renderChat(){const m=document.getElementById('cmsgs');if(!m)return;
- let h=CH.msgs.length?'':'<div class="sub">Ask me to check rotation, availability or conflicts. I explain my reasoning first and only prepare changes when you ask (for example “swap …” or “apply”). You always confirm before anything changes. Quick commands: “refresh 10/25”, “lock”, “unlock”.</div>';
- CH.msgs.forEach(x=>{h+=x.r==='n'?'<div class="sub" style="margin:2px 4px">'+esc(x.t)+'</div>':'<div class="cm '+(x.r==='u'?'cu':'ca')+'">'+(x.r==='a'?fmtMsg(x.t):esc(x.t))+'</div>'});
- if(CH.pending){const p=CH.pending;h+='<div class="cm ca"><b>Confirm these changes?</b>'+p.items.map(it=>'<div>• '+esc(it.text)+it.warn.map(w=>' <span class="r">⚠ '+esc(w)+'</span>').join('')+'</div>').join('')+p.errors.map(e=>'<div class="sub">'+esc(e)+'</div>').join('')+'<div class="bar" style="margin:8px 0 0"><button data-c="ok">Confirm</button><button class="g" data-c="no">Cancel</button></div></div>'}
- if(CH.offer&&!CH.pending&&!CH.busy)h+='<div class="bar" style="margin:4px 0"><button data-c="prep">Prepare these changes</button><span class="sub">Only if you want me to act on the answer above.</span></div>';
- if(CH.busy)h+='<div class="cm ca sub">Thinking…</div>';
- m.innerHTML=h;m.scrollTop=m.scrollHeight;
- const mo=document.getElementById('cmon');if(mo)mo.textContent=' · '+monLabel(ym)}
-function chatInit(){const fab=document.createElement('button');fab.className='cfab';fab.textContent='💬';fab.title='Assistant';fab.style.display='none';
- fab.addEventListener('click',()=>{CH.open=!CH.open;chatVis()});
- const root=document.createElement('div');root.className='cpanel';root.style.display='none';
- root.innerHTML='<div class="ch"><b>Assistant</b><span class="sub" id="cmon"></span><span class="cx"><button data-c="clear" title="Clear chat">🗑</button><button data-c="close" title="Close">✕</button></span></div><div class="cmsgs" id="cmsgs"></div><div class="cq"><button data-c="q-rot">Check rotation</button><button data-c="q-empty">Empty slots</button><button data-c="q-count">Counts</button><button data-c="q-prob">Problems</button></div><div class="cin"><input id="cinput" maxlength="300" placeholder="Ask or change something…" autocomplete="off"><button data-c="send">Send</button></div>';
- root.addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(b)chatClick(b.dataset.c)});
- root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='cinput'){e.preventDefault();chatClick('send')}});
- document.body.appendChild(fab);document.body.appendChild(root);CH.fab=fab;CH.root=root}
+function renderChat(){
+  const m=document.getElementById('cmsgs');if(!m)return;
+  let h=CH.msgs.length?'':'<div class="sub">Ask me to check rotation, availability or conflicts. I explain my reasoning first and only prepare changes when you ask (for example “swap …” or “apply”). You always confirm before anything changes. Quick commands: “refresh 10/25”, “lock”, “unlock”.</div>';
+  CH.msgs.forEach(x=>{h+=x.r==='n'?'<div class="sub" style="margin:2px 4px">'+esc(x.t)+'</div>':'<div class="cm '+(x.r==='u'?'cu':'ca')+'">'+(x.r==='a'?fmtMsg(x.t):esc(x.t))+'</div>'});
+  if(CH.pending){const p=CH.pending;h+='<div class="cm ca"><b>Confirm these changes?</b>'+p.items.map(it=>'<div>• '+esc(it.text)+it.warn.map(w=>' <span class="r">⚠ '+esc(w)+'</span>').join('')+'</div>').join('')+p.errors.map(e=>'<div class="sub">'+esc(e)+'</div>').join('')+'<div class="bar" style="margin:8px 0 0"><button data-c="ok">Confirm</button><button class="g" data-c="no">Cancel</button></div></div>'}
+  if(CH.offer&&!CH.pending&&!CH.busy)h+='<div class="bar" style="margin:4px 0"><button data-c="prep">Prepare these changes</button><span class="sub">Only if you want me to act on the answer above.</span></div>';
+  if(CH.busy)h+='<div class="cm ca sub">Thinking…</div>';
+  m.innerHTML=h;m.scrollTop=m.scrollHeight;
+  const mo=document.getElementById('cmon');if(mo)mo.textContent=' · '+monLabel(ym);
+}
+function chatInit(){
+  const fab=document.createElement('button');fab.className='cfab';fab.textContent='💬';fab.title='Assistant';fab.style.display='none';
+  fab.addEventListener('click',()=>{CH.open=!CH.open;chatVis()});
+  const root=document.createElement('div');root.className='cpanel';root.style.display='none';
+  root.innerHTML='<div class="ch"><b>Assistant</b><span class="sub" id="cmon"></span><span class="cx"><button data-c="clear" title="Clear chat">🗑</button><button data-c="close" title="Close">✕</button></span></div><div class="cmsgs" id="cmsgs"></div><div class="cq"><button data-c="q-rot">Check rotation</button><button data-c="q-empty">Empty slots</button><button data-c="q-count">Counts</button><button data-c="q-prob">Problems</button></div><div class="cin"><input id="cinput" maxlength="300" placeholder="Ask or change something…" autocomplete="off"><button data-c="send">Send</button></div>';
+  root.addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(b)chatClick(b.dataset.c)});
+  root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='cinput'){e.preventDefault();chatClick('send')}});
+  document.body.appendChild(fab);document.body.appendChild(root);CH.fab=fab;CH.root=root;
+}
 function chatVis(){if(!CH.root)return;const ok=!!(user&&canEdit&&!denied);CH.fab.style.display=ok?'block':'none';if(!ok)CH.open=false;CH.root.style.display=ok&&CH.open?'flex':'none';if(ok&&CH.open)renderChat()}
+
 /* ---------- start ---------- */
 chatInit();
 draw();
-auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};
- if(!u){P={};R={};DB={};SH={};SD=[];RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;draw();return}
- const err=e=>{if(e&&e.code==='permission-denied')denied=true;else note='Connection problem. Reload the page.';draw()};
- unsub.push(fs.collection('config').doc('access').onSnapshot(()=>{canEdit=true;startLog();draw()},()=>{canEdit=false;draw()}));
- unsub.push(fs.collection('people').onSnapshot(q=>{denied=false;DB={};q.docs.forEach(d=>DB[d.id]=d.data());rebuild();draw()},err));
- unsub.push(fs.collection('roster').onSnapshot(q=>{R={};RU={};LK={};q.docs.forEach(d=>{const j=d.data();Object.assign(R,j.a||{});RU[d.id.slice(1)]=j.u||0;LK[d.id.slice(1)]=!!j.lk});draw()},err));
- unsub.push(fs.collection('baseline').onSnapshot(q=>{BL={};q.docs.forEach(d=>BL[d.id.slice(1)]=d.data());draw()},()=>{}));
- unsub.push(fs.collection('sheet').doc('latest').onSnapshot(d=>{if(d.exists){const j=d.data();SH=j.SH||{};SD=j.SD||[];RL=j.RL||{};rolesOk=!!j.rolesOk;lastTab=j.tab||'';syncAt=j.at?new Date(j.at):null;rebuild();draw()}},()=>{}));
- draw()});
-</script></body></html>
+auth.onAuthStateChanged(u=>{
+  unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};
+  if(!u){P={};R={};DB={};SH={};SD=[];RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';draw();return}
+  const err=e=>{if(e&&e.code==='permission-denied')denied=true;else note='Connection problem. Reload the page.';draw()};
+  unsub.push(fs.collection('config').doc('access').onSnapshot(()=>{canEdit=true;startLog();draw()},()=>{canEdit=false;draw()}));
+  unsub.push(fs.collection('people').onSnapshot(q=>{denied=false;DB={};q.docs.forEach(d=>DB[d.id]=d.data());rebuild();draw()},err));
+  unsub.push(fs.collection('roster').onSnapshot(q=>{R={};RU={};LK={};q.docs.forEach(d=>{const j=d.data();Object.assign(R,j.a||{});RU[d.id.slice(1)]=j.u||0;LK[d.id.slice(1)]=!!j.lk});draw()},err));
+  unsub.push(fs.collection('baseline').onSnapshot(q=>{BL={};q.docs.forEach(d=>BL[d.id.slice(1)]=d.data());draw()},()=>{}));
+  unsub.push(fs.collection('sheet').doc('latest').onSnapshot(d=>{if(d.exists){const j=d.data();SH=j.SH||{};SD=j.SD||[];RL=j.RL||{};rolesOk=!!j.rolesOk;lastTab=j.tab||'';syncAt=j.at?new Date(j.at):null;rebuild();draw()}},()=>{}));
+  draw();
+});
+</script>
+</body>
+</html>
