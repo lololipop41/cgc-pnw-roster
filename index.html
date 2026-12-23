@@ -23,6 +23,7 @@ table{border-collapse:collapse;width:100%}td,th{padding:4px 6px;text-align:left;
 .mk{background:var(--bg);color:var(--mu);font-style:italic}.n,.sub{color:var(--mu);font-size:13px;margin:0 0 10px}
 .c{width:56px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--mu);padding:4px 0;cursor:pointer;font:inherit}
 .cY{background:var(--okb);color:var(--ok)}.cN{background:var(--rdb);color:var(--rd)}.cB{background:var(--wnb);color:var(--wn)}.ed{outline:2px solid var(--ac)}
+.av td{vertical-align:top}.av td:first-child{padding-top:9px}.sn{width:56px;margin-top:2px;font-size:11px;line-height:1.2;color:var(--wn);text-align:center;white-space:normal;word-break:break-word}
 .empty{padding:30px;text-align:center;color:var(--mu)}.ban{background:var(--wnb);color:var(--wn);padding:8px 12px;border-radius:8px;margin-bottom:12px}
 label.k{margin-right:8px;white-space:nowrap;font-size:13px}details{margin:6px 0}summary{cursor:pointer;color:var(--mu);font-size:13px}.tag{font-size:11px;color:var(--ac);border:1px solid var(--ac);border-radius:99px;padding:0 6px}
 .dd{position:relative;display:inline-block}.ddm{position:absolute;left:0;top:100%;margin-top:4px;background:var(--sf);border:1px solid var(--bd);border-radius:8px;min-width:120px;z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.15)}
@@ -54,7 +55,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets';
 const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT'];
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-let SH={},SD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',syncAt=null,syncErr='';
+let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',syncAt=null,syncErr='';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const A=v=>Array.isArray(v)?v:v?[v]:[];
@@ -155,7 +156,8 @@ const fail=()=>{note='Couldn’t save. You may not have edit access, or you are 
 const uid=()=>user&&user.email?user.email.split('@')[0]:'unknown';
 function log(tabName,msg){if(!canEdit)return;fs.collection('logs').add({t:Date.now(),u:uid(),tab:tabName,msg}).catch(()=>{})}
 function startLog(){if(logOn)return;logOn=true;unsub.push(fs.collection('logs').orderBy('t','desc').limit(500).onSnapshot(q=>{LG=q.docs.map(d=>d.data());draw()},()=>{}))}
-const pvList=()=>(pvSel||[curMonth()]).slice().sort();
+const sheetMs=()=>{if(TD.length)return[...new Set(TD.map(d=>d.slice(0,7)))].sort();const today=curMonth(),nxt=nextMonth();return[...new Set([...Object.values(SH).flatMap(p=>Object.keys(p.avail||{})),...Object.values(DB).flatMap(d=>Object.keys(d.ov||{})),...Object.keys(R),...SD].map(k=>k.slice(0,7)).concat(today,nxt))].sort()};
+const pvList=()=>{const ms=sheetMs(),def=ms.includes(curMonth())?curMonth():(ms[0]||curMonth());return(pvSel?pvSel.filter(m=>ms.includes(m)):[def]).slice().sort()};
 function dlBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 function refreshDay(d){if(!canEdit||LK[d.slice(0,7)])return;
   const mo=d.slice(0,7),old=SL.map((_,i)=>at(d,i)||''),S=SL.map((_,i)=>i).filter(i=>old[i]);
@@ -311,13 +313,13 @@ try{sh=parseSheet(vals0)}catch(pe){
   syncErr=pe&&pe.message==='no dates'?'Tab “'+t+'” has no Sunday dates (expected dd/mm + Sun, dd/mm/Sun, or YYYY-MM-DD). Pick another tab.':'Couldn’t parse tab “'+t+'”. Pick another tab.';
   draw();return;
 }
-const mg=mergeSheet(SH,sh,SD);SH=mg.SH;SD=mg.SD;
-const payload={SH,SD,tab:t,at:Date.now()};
+const mg=mergeSheet(SH,sh,SD);SH=mg.SH;SD=mg.SD;TD=(sh.__dates||[]).slice().sort();
+const payload={SH,SD,TD,tab:t,at:Date.now()};
 if(rTabs.length){const m={},miss=new Set(missingRoles.map(n=>TABS[n]));
 if(miss.size)Object.keys(RL).forEach(id=>{const keep=(RL[id]||[]).filter(r=>miss.has(r));if(keep.length)m[id]=keep});
 rTabs.forEach((n,i)=>((vr[i+1]&&vr[i+1].values)||[]).slice(1).forEach(row=>{const cn=((row&&row[0])||'').trim().split(/\s+/)[0];if(!cn)return;const id='s'+hash(cn),arr=(m[id]=m[id]||[]);if(!arr.includes(TABS[n]))arr.push(TABS[n])}));
 RL=m;rolesOk=true;payload.RL=RL;payload.rolesOk=rolesOk}
-lastTab=t;syncAt=new Date(payload.at);pickOpen=false;syncBusy=false;rebuild();
+lastTab=t;pvSel=null;syncAt=new Date(payload.at);pickOpen=false;syncBusy=false;rebuild();
 if(missingRoles.length)note='Synced “'+t+'”, but missing role tab(s): '+missingRoles.join(', ')+' — kept previous roles for those tab(s).';else if(/^Synced /.test(note))note='';
 fs.collection('sheet').doc('latest').set(clean(payload),{mergeFields:Object.keys(payload)}).catch(fail);log(TL[tab],'Sync Sheet ('+t+')');draw()}catch(e){syncBusy=false;syncErr='Sync failed. Check your connection and the Sheet layout, then try again.';draw()}}
 
@@ -530,8 +532,8 @@ h+='</table></section>'}
 h+=`<section><h3>Services per person</h3><table><tr><th>Name</th><th>This month</th><th title="Services in the ${WIN_DAYS} days before this month plus this month (used by Auto-fill)">${WIN_DAYS}d + mo</th><th>${ym.slice(0,4)}</th></tr>`;
 ids().forEach(q=>{h+=`<tr><td>${esc(P[q].name)}</td><td>${cnt(q,ym)} / ${P[q].max}</td><td>${cntWin(q,ym)}</td><td>${cnt(q,ym.slice(0,4))}</td></tr>`});return h+'</table></section>'}
 function vAvail(){const ds=suns(ym);if(!ids().length)return'<div class="empty">No people yet.</div>';const L={Y:'Yes',N:'No',B:'Busy','':'·'};
-let h='<p class="n">Values come from the Sheet and Service tab (marked Busy / serving elsewhere). Tap a cell to change it (Yes → No → Busy → blank). Changed cells have a blue outline and stay in the app; the Sheet is never edited.</p><div class="sc"><table><tr><th>Name</th>'+ds.map(d=>`<th>${fmt(d)}</th>`).join('')+'</tr>';
-ids().forEach(q=>{const ov=(DB[q]||{}).ov||{},snMap=P[q].svcNote||{};h+=`<tr><td>${esc(P[q].name)}</td>`+ds.map(d=>{const v=P[q].avail[d]||'',sn=snMap[d]||'',tip=sn?` title="Service tab: ${esc(sn)}${d in ov?' (overridden)':''}"`:'';return`<td><button class="c c${v}${d in ov?' ed':''}" data-a="av" data-p="${q}" data-d="${d}"${tip}>${L[v]}</button></td>`}).join('')+'</tr>'});return h+'</table></div>'}
+let h='<p class="n">Values come from the Sheet and Service tab (marked Busy / serving elsewhere). Tap a cell to change it (Yes → No → Busy → blank). Changed cells have a blue outline and stay in the app; the Sheet is never edited.</p><div class="sc"><table class="av"><tr><th>Name</th>'+ds.map(d=>`<th>${fmt(d)}</th>`).join('')+'</tr>';
+ids().forEach(q=>{const ov=(DB[q]||{}).ov||{},snMap=P[q].svcNote||{};h+=`<tr><td>${esc(P[q].name)}</td>`+ds.map(d=>{const v=P[q].avail[d]||'',sn=snMap[d]||'';return`<td><button class="c c${v}${d in ov?' ed':''}" data-a="av" data-p="${q}" data-d="${d}">${L[v]}</button>${v==='B'&&sn?`<div class="sn">${esc(sn)}</div>`:''}</td>`}).join('')+'</tr>'});return h+'</table></div>'}
 function vPeople(){return'<div class="bar"><button data-a="new">+ Add person</button></div><p class="n">Roles come from the role tabs in the Sheet (vocal_main, vocal_sub, piano, drum, bass, pa, ppt). Partners are guessed from Remarks. Fix anything here; your changes are kept.</p><div id="plist">'+peopleList()+'</div>'}
 function peopleList(){const chk=(f,p,q)=>`<details${od===q+f?' open':''}><summary>${f==='partner'?'Prefers to serve with':'Never serves with'} (${p[f].length})</summary>${ids().filter(x=>x!==q).map(x=>`<label class="k"><input type="checkbox" data-a="pm" data-f="${f}" data-o="${x}" data-p="${q}"${p[f].includes(x)?' checked':''}> ${esc(P[x].name)}</label>`).join('')}</details>`;
 let h='';
@@ -571,9 +573,8 @@ function draw(){
   const bn=note?`<div class="ban">${esc(note)}</div>`:'';
   if(!user){$('#app').innerHTML=bn+'<section class="empty"><p>Sign in with the Google account your leaders added.</p><div class="bar" style="justify-content:center"><button data-a="login">Sign in with Google</button></div></section>';return}
   if(denied){$('#app').innerHTML=bn+`<section class="empty"><p>No access for <b>${esc(user.email)}</b>.</p><p class="sub">Ask a leader to add this email to the access list.</p><div class="bar" style="justify-content:center"><button data-a="logout">Sign out</button></div></section>`;return}
-  const today=curMonth(),nxt=nextMonth();
-  const ms=[...new Set([...Object.values(SH).flatMap(p=>Object.keys(p.avail||{})),...Object.values(DB).flatMap(d=>Object.keys(d.ov||{})),...Object.keys(R),...SD].map(k=>k.slice(0,7)).concat(today,nxt))].sort();
-  if(!ym||!ms.includes(ym))ym=nxt;
+  const nxt=nextMonth(),ms=sheetMs();
+  if(!ym||!ms.includes(ym))ym=ms.includes(nxt)?nxt:(ms[0]||nxt);
   if(tab==='log'&&!canEdit)tab='roster';
   const mo=ms.map(m=>`<option value="${m}"${m===ym?' selected':''}>${monLabel(m)}</option>`).join('');
   const T=[['roster','Roster'],['avail','Availability'],['people','People'],['preview','Preview']];if(canEdit)T.push(['log','Log']);
@@ -839,13 +840,13 @@ function chatVis(){if(!CH.root)return;const ok=!!(user&&canEdit&&!denied);CH.fab
 chatInit();
 draw();
 auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};
-if(!u){P={};R={};DB={};SH={};SD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';draw();return}
+if(!u){P={};R={};DB={};SH={};SD=[];TD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';draw();return}
 const err=e=>{if(e&&e.code==='permission-denied')denied=true;else note='Connection problem. Reload the page.';draw()};
 unsub.push(fs.collection('config').doc('access').onSnapshot(()=>{canEdit=true;startLog();draw()},()=>{canEdit=false;draw()}));
 unsub.push(fs.collection('people').onSnapshot(q=>{denied=false;DB={};q.docs.forEach(d=>DB[d.id]=d.data());rebuild();draw()},err));
 unsub.push(fs.collection('roster').onSnapshot(q=>{R={};RU={};LK={};q.docs.forEach(d=>{const j=d.data();Object.assign(R,j.a||{});RU[d.id.slice(1)]=j.u||0;LK[d.id.slice(1)]=!!j.lk});draw()},err));
 unsub.push(fs.collection('baseline').onSnapshot(q=>{BL={};q.docs.forEach(d=>BL[d.id.slice(1)]=d.data());draw()},()=>{}));
-unsub.push(fs.collection('sheet').doc('latest').onSnapshot(d=>{if(d.exists){const j=d.data();SH=j.SH||{};SD=j.SD||[];SV=j.SV||{};svTab=j.svTab||'';svAt=j.svAt?new Date(j.svAt):null;RL=j.RL||{};rolesOk=!!j.rolesOk;lastTab=j.tab||'';syncAt=j.at?new Date(j.at):null;rebuild();draw()}},()=>{}));
+unsub.push(fs.collection('sheet').doc('latest').onSnapshot(d=>{if(d.exists){const j=d.data();SH=j.SH||{};SD=j.SD||[];TD=j.TD||[];SV=j.SV||{};svTab=j.svTab||'';svAt=j.svAt?new Date(j.svAt):null;RL=j.RL||{};rolesOk=!!j.rolesOk;lastTab=j.tab||'';syncAt=j.at?new Date(j.at):null;rebuild();draw()}},()=>{}));
 draw()});
 </script>
 </body>
