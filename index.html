@@ -21,8 +21,8 @@ table{border-collapse:collapse;width:100%}td,th{padding:4px 6px;text-align:left;
 .st{white-space:normal}.st span{display:inline-block;margin:1px 4px 1px 0;padding:1px 7px;border-radius:99px;font-size:12px}
 .r{background:var(--rdb);color:var(--rd)}.w{background:var(--wnb);color:var(--wn)}.o{color:var(--ok)}
 .mk{background:var(--bg);color:var(--mu);font-style:italic}.n,.sub{color:var(--mu);font-size:13px;margin:0 0 10px}
-.c{width:56px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--mu);padding:4px 0;cursor:pointer;font:inherit}
-.cY{background:var(--okb);color:var(--ok)}.cN{background:var(--rdb);color:var(--rd)}.cB{background:var(--wnb);color:var(--wn)}.ed{outline:2px solid var(--ac)}
+.c{min-width:56px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--mu);padding:4px 4px;cursor:pointer;font:inherit}
+.cY{background:var(--okb);color:var(--ok)}.cN{background:var(--rdb);color:var(--rd)}.cB{background:var(--wnb);color:var(--wn)}.cS{border-style:dashed;border-color:var(--wn)}.ed{outline:2px solid var(--ac)}
 .empty{padding:30px;text-align:center;color:var(--mu)}.ban{background:var(--wnb);color:var(--wn);padding:8px 12px;border-radius:8px;margin-bottom:12px}
 label.k{margin-right:8px;white-space:nowrap;font-size:13px}details{margin:6px 0}summary{cursor:pointer;color:var(--mu);font-size:13px}.tag{font-size:11px;color:var(--ac);border:1px solid var(--ac);border-radius:99px;padding:0 6px}
 .dd{position:relative;display:inline-block}.ddm{position:absolute;left:0;top:100%;margin-top:4px;background:var(--sf);border:1px solid var(--bd);border-radius:8px;min-width:120px;z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.15)}
@@ -51,10 +51,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <main><h1>🎶 PnW Serving Scheduler</h1><div id="app"></div></main>
 <script>
-const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets';
+const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets',SVC_TAB='Service';
 const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT'];
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-let SH={},SD=[],DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',syncAt=null,syncErr='';
+let SH={},SD=[],DB={},RL={},rolesOk=false,SB={},svcOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],missingRoles=[],sheetSvcTab='',pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',syncAt=null,syncErr='';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const A=v=>Array.isArray(v)?v:v?[v]:[];
@@ -78,7 +78,7 @@ const nextMonth=()=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+1);
 const TL={roster:'Roster',avail:'Availability',people:'People',preview:'Preview',log:'Log'},LB={Y:'Yes',N:'No',B:'Busy','':'blank'};
 const hash=s=>{let h=0;for(const c of s)h=(h*31+c.codePointAt(0))>>>0;return h.toString(36)};
 
-/* ---------- sheet parsing (view only, first sheet) ---------- */
+/* ---------- sheet parsing (read-only) ---------- */
 function inferRoles(t){
   t=(t||'').replace(/青团\S*/g,'');
   const T=t.toLowerCase(),r=[];
@@ -103,6 +103,7 @@ function guessPartners(id,out){
 function parseSheet(v){
   const dmRe=/(\d+)\/(\d+)(?:\/(\d{4}))?/,isoRe=/^(\d{4})-(\d{1,2})-(\d{1,2})/,hasDates=r=>(r||[]).slice(1).some(x=>isoRe.test(String(x||'').trim())||dmRe.test(String(x||'').trim()));
   const shifted=!hasDates(v[1])&&hasDates(v[0]),dr=shifted?(v[0]||[]):(v[1]||[]),wr=shifted?(v[0]||[]):(v[2]||[]),r0=shifted?1:3;
+  const hasY0=/\b20\d{2}\b/.test((v[0]||[]).join(' '));
   const y0=+(((v[0]||[]).join(' ').match(/\b(20\d{2})\b/))||[new Date().getFullYear()])[0];
   let rc=[wr,dr,v[0]||[]].map(r=>r.findIndex(x=>/remark/i.test(x||''))).find(i=>i>=0);
   if(rc==null)rc=Math.max(dr.length,wr.length);
@@ -118,6 +119,7 @@ function parseSheet(v){
     const m=dmRe.exec(ds);if(!m)continue;
     const day=+m[1],mo=+m[2];if(m[3])y=+m[3];else if(mo<last)y++;last=mo;
     if(/sun/i.test(ws||ds)){
+      if(!m[3]&&!hasY0&&!cols.length){const t0=new Date(Date.UTC(y,mo-1,day));if(!isNaN(t0)&&t0.getUTCDay()!==0){const t1=new Date(Date.UTC(y+1,mo-1,day));if(!isNaN(t1)&&t1.getUTCDay()===0)y++}}
       const d=y+'-'+String(mo).padStart(2,'0')+'-'+String(day).padStart(2,'0'),dt=new Date(d+'T00:00:00Z');
       if(!isNaN(dt)&&dt.toISOString().slice(0,10)===d)cols.push([j,d]);
     }
@@ -133,6 +135,54 @@ function parseSheet(v){
   }
   Object.keys(out).forEach(id=>out[id].partner=guessPartners(id,out));
   Object.defineProperty(out,'__dates',{value:cols.map(x=>x[1]),enumerable:false});
+  return out;
+}
+
+/* ---------- Service tab parsing (read-only cross-reference) ---------- */
+const stripTitle=s=>String(s||'').trim().replace(/(执事|長老|长老|牧师|牧師|传道|傳道|老师|老師|姐妹|姊妹|弟兄)$/,'').trim();
+const svcId=s=>{const t=stripTitle(String(s||'').trim().split(/\s+/)[0]);return t?'s'+hash(t):''};
+function parseSvcDate(raw){
+  const s=String(raw||'').trim();if(!s)return'';
+  let m=/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})\b/.exec(s);
+  if(m){const d=`${m[1]}-${p2(+m[2])}-${p2(+m[3])}`,dt=new Date(d+'T00:00:00Z');return!isNaN(dt)&&dt.toISOString().slice(0,10)===d?d:''}
+  m=/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})\b/.exec(s);
+  if(m){const d=`${m[3]}-${p2(+m[2])}-${p2(+m[1])}`,dt=new Date(d+'T00:00:00Z');return!isNaN(dt)&&dt.toISOString().slice(0,10)===d?d:''}
+  return'';
+}
+function parseService(v){
+  if(!v||!v.length)return{byId:{},dates:[]};
+  let hi=v.findIndex(r=>r&&/日期|date/i.test(String(r[0]||'').trim()));
+  if(hi<0)hi=0;
+  const hr=v[hi]||[],cols=[];let lastR='';
+  for(let j=1;j<hr.length;j++){const h=String(hr[j]||'').trim();if(h)lastR=h;cols.push(lastR||'Service')}
+  const byId={},ds=new Set();
+  for(let r=hi+1;r<v.length;r++){
+    const row=v[r]||[],d=parseSvcDate(row[0]);if(!d)continue;
+    ds.add(d);
+    for(let j=1;j<row.length;j++){
+      const raw=String(row[j]||'').trim();if(!raw)continue;
+      const role=cols[j-1]||lastR||'Service';
+      raw.split(/[,\/、&，；;]+/).forEach(part=>{
+        const id=svcId(part);if(!id)return;
+        const rec=byId[id]||(byId[id]={});
+        const arr=rec[d]||(rec[d]=[]);
+        if(!arr.includes(role))arr.push(role);
+      });
+    }
+  }
+  return{byId,dates:[...ds].sort()};
+}
+function mergeService(oldSB,parsed){
+  const dates=parsed&&parsed.dates||[];if(!dates.length)return oldSB||{};
+  const minD=dates[0],out={};
+  Object.keys(oldSB||{}).forEach(id=>{
+    const rec=oldSB[id]||{};
+    Object.keys(rec).forEach(d=>{if(d<minD){(out[id]=out[id]||{})[d]=rec[d].slice()}});
+  });
+  Object.keys(parsed.byId||{}).forEach(id=>{
+    const rec=parsed.byId[id]||{};
+    Object.keys(rec).forEach(d=>{(out[id]=out[id]||{})[d]=rec[d].slice()});
+  });
   return out;
 }
 
@@ -294,7 +344,9 @@ async function syncNow(){
     const titles=new Set(all.map(p=>p.title));
     sheetRoleTabs=Object.keys(TABS).filter(t=>titles.has(t));
     missingRoles=Object.keys(TABS).filter(t=>!titles.has(t));
-    sheetTabs=all.filter(p=>!TABS[p.title]).sort((a,b)=>(!!a.hidden-!!b.hidden)||(a.index||0)-(b.index||0));
+    const svcMeta=all.find(p=>p.title.toLowerCase()===SVC_TAB.toLowerCase());
+    sheetSvcTab=svcMeta?svcMeta.title:'';
+    sheetTabs=all.filter(p=>!TABS[p.title]&&p.title!==sheetSvcTab).sort((a,b)=>(!!a.hidden-!!b.hidden)||(a.index||0)-(b.index||0));
     if(!sheetTabs.length){syncBusy=false;syncErr='No schedule tabs found in the Sheet.';draw();return}
     if(!sheetTabs.some(p=>p.title===pickTab))pickTab=sheetTabs.some(p=>p.title===lastTab)?lastTab:sheetTabs[0].title;
     pickOpen=true;syncBusy=false;draw();
@@ -307,8 +359,9 @@ async function syncGo(){
   if(!tok||Date.now()>tokExp){tok=null;signIn();return}
   syncErr='';syncBusy=true;draw();
   try{
-    const rTabs=sheetRoleTabs,rs=[qTab(t)+'!A1:AH80',...rTabs.map(n=>qTab(n)+'!A1:A80')],
-      url='https://sheets.googleapis.com/v4/spreadsheets/'+SID+'/values:batchGet?majorDimension=ROWS&'+rs.map(r=>'ranges='+encodeURIComponent(r)).join('&'),
+    const rTabs=sheetRoleTabs,rs=[qTab(t)+'!A1:AH80',...rTabs.map(n=>qTab(n)+'!A1:A80')];
+    if(sheetSvcTab)rs.push(qTab(sheetSvcTab)+'!A1:J200');
+    const url='https://sheets.googleapis.com/v4/spreadsheets/'+SID+'/values:batchGet?majorDimension=ROWS&'+rs.map(r=>'ranges='+encodeURIComponent(r)).join('&'),
       res=await fetch(url,{headers:{Authorization:'Bearer '+tok}});
     if(res.status===401){tok=null;syncBusy=false;syncErr='Session expired. Press Sync Sheet again.';draw();return}
     if(res.status===403||res.status===404){syncBusy=false;syncErr='This Google account can’t open the Sheet.';draw();return}
@@ -323,20 +376,31 @@ async function syncGo(){
       rTabs.forEach((n,i)=>((vr[i+1]&&vr[i+1].values)||[]).slice(1).forEach(row=>{const cn=((row&&row[0])||'').trim().split(/\s+/)[0];if(!cn)return;const id='s'+hash(cn),arr=(m[id]=m[id]||[]);if(!arr.includes(TABS[n]))arr.push(TABS[n])}));
       RL=m;rolesOk=true;
     }
+    if(sheetSvcTab){
+      const sv=(vr[1+rTabs.length]&&vr[1+rTabs.length].values)||[];
+      const sp=parseService(sv);
+      if(sp.dates.length){SB=mergeService(SB,sp);svcOk=true}
+    }
     lastTab=t;syncAt=new Date();pickOpen=false;syncBusy=false;rebuild();
-    if(missingRoles.length)note='Synced “'+t+'”, but missing role tab(s): '+missingRoles.join(', ')+' — kept previous roles for those tab(s).';
+    const warns=[];
+    if(missingRoles.length)warns.push('missing role tab(s): '+missingRoles.join(', ')+' — kept previous roles for those tab(s)');
+    if(!sheetSvcTab)warns.push('missing “'+SVC_TAB+'” tab — kept previous Service conflicts');
+    if(warns.length)note='Synced “'+t+'”, but '+warns.join('; ')+'.';
     else if(/^Synced /.test(note))note='';
-    fs.collection('sheet').doc('latest').set(clean({SH,SD,RL,rolesOk,tab:t,at:Date.now()})).catch(fail);
-    log(TL[tab],'Sync Sheet ('+t+')');draw();
+    fs.collection('sheet').doc('latest').set(clean({SH,SD,RL,rolesOk,SB,svcOk,tab:t,at:Date.now()})).catch(fail);
+    log(TL[tab],'Sync Sheet ('+t+(sheetSvcTab?' + '+sheetSvcTab:'')+')');draw();
   }catch(e){syncBusy=false;syncErr='Sync failed. Check your connection and the Sheet layout, then try again.';draw()}
 }
 
-/* ---------- merge sheet + saved edits ---------- */
+/* ---------- merge sheet + Service conflicts + saved edits ---------- */
 function rebuild(){
   P={};
   new Set([...Object.keys(SH),...Object.keys(DB)]).forEach(id=>{
     const s=SH[id],d=DB[id]||{};if(!s&&!d.name)return;
-    P[id]={sheet:!!s,ord:s?s.ord:null,name:s?s.name:d.name,remarks:d.remarks!=null?d.remarks:(s?s.remarks:''),roles:d.roles||(s?(rolesOk?(RL[id]||[]):s.roles):[]),partner:d.partner||(s?s.partner:[]),avoid:d.avoid||[],max:d.max||3,nth:d.nth||[],avail:Object.assign({},s?s.avail:{},d.ov||{})};
+    const svc=SB[id]||{},ov=d.ov||{},avail=Object.assign({},s?s.avail:{});
+    Object.keys(svc).forEach(dt=>{if(!(dt in ov))avail[dt]='B'});
+    Object.assign(avail,ov);
+    P[id]={sheet:!!s,ord:s?s.ord:null,name:s?s.name:d.name,remarks:d.remarks!=null?d.remarks:(s?s.remarks:''),roles:d.roles||(s?(rolesOk?(RL[id]||[]):s.roles):[]),partner:d.partner||(s?s.partner:[]),avoid:d.avoid||[],max:d.max||3,nth:d.nth||[],avail,svc};
   });
 }
 function patch(id,o){if(!canEdit)return;DB[id]=Object.assign({},DB[id],o);const c=clean(o);fs.collection('people').doc(id).set(c,{mergeFields:Object.keys(c)}).catch(fail);rebuild();draw()}
@@ -344,7 +408,9 @@ function patch(id,o){if(!canEdit)return;DB[id]=Object.assign({},DB[id],o);const 
 /* ---------- rules ---------- */
 function iss(pid,d,i,allowB2B){
   const p=P[pid],h=[],s=[];if(!p)return{h,s};
-  const a=p.avail[d];if(a==='B')h.push('Serving elsewhere');else if(a!=='Y')h.push('Not available');
+  const a=p.avail[d],sv=p.svc&&p.svc[d];
+  if(a==='B')h.push(sv?'Service: '+sv.join('/'):'Serving elsewhere');
+  else if(a!=='Y')h.push('Not available');
   if(!p.roles.includes(SL[i]))h.push('Doesn’t do '+CN[i]);
   if(on(d,pid,i))h.push('Already on this Sunday');
   if(!allowB2B&&isB2B(pid,d))h.push('Back-to-back Sunday');
@@ -561,10 +627,15 @@ function vRoster(){
 function vAvail(){
   const ds=suns(ym);if(!ids().length)return'<div class="empty">No people yet.</div>';
   const L={Y:'Yes',N:'No',B:'Busy','':'·'};
-  let h='<p class="n">Values come from the Sheet. Tap a cell to change it (Yes → No → Busy → blank). Changed cells have a blue outline and stay in the app; the Sheet is never edited.</p><div class="sc"><table><tr><th>Name</th>'+ds.map(d=>`<th>${fmt(d)}</th>`).join('')+'</tr>';
+  let h='<p class="n">Values come from the Sheet. Cells auto-marked Busy from the Service tab have a dashed amber border (showing the Service role). Tap a cell to change it (Yes → No → Busy → blank). Changed cells have a blue outline and stay in the app; the Sheet is never edited.</p><div class="sc"><table><tr><th>Name</th>'+ds.map(d=>`<th>${fmt(d)}</th>`).join('')+'</tr>';
   ids().forEach(q=>{
     const ov=(DB[q]||{}).ov||{};
-    h+=`<tr><td>${esc(P[q].name)}</td>`+ds.map(d=>{const v=P[q].avail[d]||'';return`<td><button class="c c${v}${d in ov?' ed':''}" data-a="av" data-p="${q}" data-d="${d}">${L[v]}</button></td>`}).join('')+'</tr>';
+    h+=`<tr><td>${esc(P[q].name)}</td>`+ds.map(d=>{
+      const v=P[q].avail[d]||'',sv=P[q].svc&&P[q].svc[d],shv=(SH[q]&&SH[q].avail&&SH[q].avail[d])||'',isOv=d in ov;
+      const tip=sv?'Service: '+sv.join(', ')+(shv?' · Sheet: '+LB[shv]:'')+(isOv?' · Overridden in app':''):(isOv?'Overridden in app':'');
+      const sub=sv&&!isOv?`<div style="font-size:10px;line-height:1.1;margin-top:1px">${esc(sv.join('/'))}</div>`:'';
+      return`<td><button class="c c${v}${isOv?' ed':(sv?' cS':'')}" data-a="av" data-p="${q}" data-d="${d}"${tip?` title="${esc(tip)}"`:''}>${L[v]}${sub}</button></td>`;
+    }).join('')+'</tr>';
   });
   return h+'</table></div>';
 }
@@ -637,11 +708,12 @@ function draw(){
   const mo=ms.map(m=>`<option value="${m}"${m===ym?' selected':''}>${monLabel(m)}</option>`).join('');
   const T=[['roster','Roster'],['avail','Availability'],['people','People'],['preview','Preview']];if(canEdit)T.push(['log','Log']);
   const nPeople=Object.keys(SH).length,nAns=Object.values(SH).reduce((a,p)=>a+Object.keys(p.avail||{}).length,0);
-  const st=syncErr?syncErr:syncAt?'Sheet synced '+syncAt.toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(lastTab?' ('+lastTab+')':'')+(nPeople?' · '+nPeople+' people'+(SD.length?' · '+SD.length+' Sundays':'')+' · '+nAns+' answers'+(nAns?'':' (no Yes/No in the Sheet yet)'):''):'Sheet not synced yet';
+  const nSvc=Object.keys(P).reduce((a,q)=>a+Object.keys(P[q].svc||{}).length,0);
+  const st=syncErr?syncErr:syncAt?'Sheet synced '+syncAt.toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(lastTab?' ('+lastTab+')':'')+(nPeople?' · '+nPeople+' people'+(SD.length?' · '+SD.length+' Sundays':'')+' · '+nAns+' answers'+(nAns?'':' (no Yes/No in the Sheet yet)')+(svcOk?' · '+nSvc+' Service conflicts':''):''):'Sheet not synced yet';
   const fsw=h=>`<fieldset${canEdit?'':' disabled'} style="border:0;padding:0;margin:0;min-width:0">${h}</fieldset>`;
   const body=tab==='roster'?fsw(vRoster()):tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog();
   const ae=document.activeElement,keep=ae&&ae.id==='psearch'?[ae.selectionStart,ae.selectionEnd]:null;
-  const picker=canEdit&&pickOpen?`<section><h3>Sync from Google Sheet</h3><div class="bar" style="margin:6px 0"><select id="stab" data-a="stab" aria-label="Google Sheet tab">${sheetTabs.map(p=>`<option value="${esc(p.title)}"${p.title===pickTab?' selected':''}>${esc(p.title)} (tab #${p.index+1}${p.hidden?', hidden':''})</option>`).join('')}</select><button data-a="syncgo"${syncBusy||!pickTab?' disabled':''}>${syncBusy?'Syncing…':'Sync this tab'}</button><button class="g" data-a="synccancel"${syncBusy?' disabled':''}>Cancel</button></div><p class="n" style="margin:0">${lastTab?'Last synced tab: '+esc(lastTab)+'. ':''}Role tabs read automatically: ${esc(sheetRoleTabs.join(', ')||'none found')}.${missingRoles.length?' Missing: '+esc(missingRoles.join(', '))+'.':''}</p>${syncErr?`<p class="n" style="color:var(--rd);margin:6px 0 0">${esc(syncErr)}</p>`:''}</section>`:'';
+  const picker=canEdit&&pickOpen?`<section><h3>Sync from Google Sheet</h3><div class="bar" style="margin:6px 0"><select id="stab" data-a="stab" aria-label="Google Sheet tab">${sheetTabs.map(p=>`<option value="${esc(p.title)}"${p.title===pickTab?' selected':''}>${esc(p.title)} (tab #${p.index+1}${p.hidden?', hidden':''})</option>`).join('')}</select><button data-a="syncgo"${syncBusy||!pickTab?' disabled':''}>${syncBusy?'Syncing…':'Sync this tab'}</button><button class="g" data-a="synccancel"${syncBusy?' disabled':''}>Cancel</button></div><p class="n" style="margin:0">${lastTab?'Last synced tab: '+esc(lastTab)+'. ':''}Role tabs read automatically: ${esc(sheetRoleTabs.join(', ')||'none found')}.${missingRoles.length?' Missing: '+esc(missingRoles.join(', '))+'.':''}${sheetSvcTab?' · Service tab: '+esc(sheetSvcTab)+' (auto-marks matches as Busy in app)':' · Service tab: not found (kept previous)'}</p>${syncErr?`<p class="n" style="color:var(--rd);margin:6px 0 0">${esc(syncErr)}</p>`:''}</section>`:'';
   $('#app').innerHTML=bn+`<div class="bar"><span class="sub" style="margin:0">${esc(user.email)} · ${canEdit?'Editor':'View only'} · ${esc(st)}</span>${canEdit?`<button class="g" data-a="sync"${syncBusy?' disabled':''}>${syncBusy&&!pickOpen?'Loading tabs…':'Sync Sheet'}</button><button class="g" data-a="backup"${bakBusy?' disabled':''} title="Download a full JSON backup of Firestore data">${bakBusy?'Backing up…':'Backup JSON'}</button>`:''}<button class="g" data-a="logout">Sign out</button></div>`+picker+`<nav>${T.map(t=>`<button data-a="tab" data-t="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('')}${tab==='roster'||tab==='avail'?`<select data-a="month" style="margin-left:auto">${mo}</select>`:''}</nav>`+body;
   if(keep){const el=document.getElementById('psearch');if(el){el.focus();try{el.setSelectionRange(keep[0],keep[1])}catch(e){}}}
 }
@@ -705,7 +777,7 @@ document.addEventListener('click',async e=>{
   else if(a==='backup')exportBackup();
   else if(a==='syncgo')syncGo();
   else if(a==='synccancel'){pickOpen=false;syncErr='';draw()}
-  else if(a==='av'){const id=b.dataset.p,d=b.dataset.d,cur=P[id].avail[d]||'',nx={'':'Y',Y:'N',N:'B',B:''}[cur],base=(SH[id]&&SH[id].avail[d])||'',ov=Object.assign({},(DB[id]||{}).ov);nx===base?delete ov[d]:ov[d]=nx;patch(id,{ov});log('Availability',`Updated ${ord(+d.slice(8))} ${P[id].name} - '${LB[cur]}' to '${LB[nx]}' (${monLabel(d.slice(0,7))})`)}
+  else if(a==='av'){const id=b.dataset.p,d=b.dataset.d,cur=P[id].avail[d]||'',nx={'':'Y',Y:'N',N:'B',B:''}[cur],base=(P[id].svc&&P[id].svc[d])?'B':((SH[id]&&SH[id].avail[d])||''),ov=Object.assign({},(DB[id]||{}).ov);nx===base?delete ov[d]:ov[d]=nx;patch(id,{ov});log('Availability',`Updated ${ord(+d.slice(8))} ${P[id].name} - '${LB[cur]}' to '${LB[nx]}' (${monLabel(d.slice(0,7))})`)}
   else if(a==='new'){log('People','Added a new person');patch('p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),{name:'New person',roles:[],max:3,partner:[],avoid:[],ov:{}})}
   else if(a==='del'){const q=b.dataset.p;if(arm!==q){arm=q;draw();return}arm='';const nm=P[q]?P[q].name:q,was=P[q]&&P[q].sheet;delete DB[q];if(canEdit){fs.collection('people').doc(q).delete().catch(fail);log('People',(was?'Reset edits for ':'Removed ')+nm)}rebuild();draw()}
 });
@@ -730,7 +802,7 @@ document.addEventListener('input',e=>{
 /* Real names never leave the browser: people are sent to the AI as random codes (P01, P02, ...). */
 const SLN=['Lead','Backup1','Backup2','Piano','Bass','Drum','PA','PPT'],SLX={Lead:0,Backup1:1,Backup2:2,Piano:3,Bass:4,Drum:5,PA:6,PPT:7};
 /* Firebase AI Logic requires App Check. Paste your reCAPTCHA Enterprise site key here (see README). */
-let APPCHECK_KEY='PASTE_RECAPTCHA_ENTERPRISE_SITE_KEY';
+let APPCHECK_KEY='6LcUxAIuAAAAADMHvO1rMlKHQTjBuoAnfmh_5NIy';
 const SDK='https://www.gstatic.com/firebasejs/12.19.0/';
 /* Reasoning questions use the stronger Flash model. Turning an explicit request into changes uses the cheaper Flash-Lite. None of these need billing (Firebase docs, Oct 2026). */
 const MODELS_ASK=['gemini-3.8-flash','gemini-3.5-flash','gemini-3.5-flash-lite'],MODELS_ACT=['gemini-3.5-flash-lite','gemini-3.5-flash'];
@@ -817,7 +889,7 @@ function buildActions(calls){
     }else if(cl.name==='set_availability'){
       const d=a.date,q=pidOf(a.person),nx={Yes:'Y',No:'N',Busy:'B',Blank:''}[a.value];if(!isSun(d)||!q||nx===undefined){err('Unclear person, date or value.');return}
       const cur=P[q].avail[d]||'';if(cur===nx){err(nmOf(q)+' is already '+LB[cur]+' on '+fmt(d)+'.');return}
-      items.push({text:nmOf(q)+' '+fmt(d)+': '+LB[cur]+' → '+LB[nx],warn:[],run:()=>{const base=(SH[q]&&SH[q].avail[d])||'',ov=Object.assign({},(DB[q]||{}).ov);nx===base?delete ov[d]:ov[d]=nx;patch(q,{ov});chatLog('Updated '+ord(+d.slice(8))+' '+nmOf(q)+" - '"+LB[cur]+"' to '"+LB[nx]+"' ("+monLabel(d.slice(0,7))+')')}});
+      items.push({text:nmOf(q)+' '+fmt(d)+': '+LB[cur]+' → '+LB[nx],warn:[],run:()=>{const base=(P[q].svc&&P[q].svc[d])?'B':((SH[q]&&SH[q].avail[d])||''),ov=Object.assign({},(DB[q]||{}).ov);nx===base?delete ov[d]:ov[d]=nx;patch(q,{ov});chatLog('Updated '+ord(+d.slice(8))+' '+nmOf(q)+" - '"+LB[cur]+"' to '"+LB[nx]+"' ("+monLabel(d.slice(0,7))+')')}});
     }else if(cl.name==='refresh_sunday'){
       const d=a.date;if(!isSun(d)){err('Unclear date.');return}if(LK[d.slice(0,7)]){err(monLabel(d.slice(0,7))+' is locked.');return}
       items.push({text:'Refresh '+fmt(d)+': replace people who can’t serve (no names cleared, no empty slots filled)',warn:[],run:()=>refreshDay(d)});
@@ -963,13 +1035,13 @@ chatInit();
 draw();
 auth.onAuthStateChanged(u=>{
   unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};
-  if(!u){P={};R={};DB={};SH={};SD=[];RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';draw();return}
+  if(!u){P={};R={};DB={};SH={};SD=[];RL={};SB={};svcOk=false;lastTab='';sheetTabs=[];sheetRoleTabs=[];missingRoles=[];sheetSvcTab='';pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';draw();return}
   const err=e=>{if(e&&e.code==='permission-denied')denied=true;else note='Connection problem. Reload the page.';draw()};
   unsub.push(fs.collection('config').doc('access').onSnapshot(()=>{canEdit=true;startLog();draw()},()=>{canEdit=false;draw()}));
   unsub.push(fs.collection('people').onSnapshot(q=>{denied=false;DB={};q.docs.forEach(d=>DB[d.id]=d.data());rebuild();draw()},err));
   unsub.push(fs.collection('roster').onSnapshot(q=>{R={};RU={};LK={};q.docs.forEach(d=>{const j=d.data();Object.assign(R,j.a||{});RU[d.id.slice(1)]=j.u||0;LK[d.id.slice(1)]=!!j.lk});draw()},err));
   unsub.push(fs.collection('baseline').onSnapshot(q=>{BL={};q.docs.forEach(d=>BL[d.id.slice(1)]=d.data());draw()},()=>{}));
-  unsub.push(fs.collection('sheet').doc('latest').onSnapshot(d=>{if(d.exists){const j=d.data();SH=j.SH||{};SD=j.SD||[];RL=j.RL||{};rolesOk=!!j.rolesOk;lastTab=j.tab||'';syncAt=j.at?new Date(j.at):null;rebuild();draw()}},()=>{}));
+  unsub.push(fs.collection('sheet').doc('latest').onSnapshot(d=>{if(d.exists){const j=d.data();SH=j.SH||{};SD=j.SD||[];RL=j.RL||{};rolesOk=!!j.rolesOk;SB=j.SB||{};svcOk=!!j.svcOk;lastTab=j.tab||'';syncAt=j.at?new Date(j.at):null;rebuild();draw()}},()=>{}));
   draw();
 });
 </script>
