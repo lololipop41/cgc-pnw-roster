@@ -676,10 +676,26 @@ const xp=len;let xr='xref\n0 6\n0000000000 65535 f \n';for(let i=1;i<=5;i++)xr+=
 push(e(xr+'trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+xp+'\n%%EOF'));return new Blob(parts,{type:'application/pdf'})}
 
 /* ---------- Roster name dropdown ---------- */
+function greenRank(tags){
+  if(!tags.length)return 0;
+  const hasSameDay=tags.some(t=>t.t==='(Same-day)');
+  if(hasSameDay)return 3;
+  const isOnlyB2B=tags.length===1&&tags[0].t==='(Back-to-back Sunday)';
+  if(isOnlyB2B)return 1;
+  return 2;
+}
 function rosterMenuHtml(d,i,cur){
   let h=`<button type="button" class="np-opt" role="option" data-np="" aria-selected="${!cur}"><span class="np-l"><span class="np-n" style="color:var(--mu)">—</span></span></button>`;
-  ids().filter(q=>q===cur||P[q].roles.includes(SL[i])).map((q,idx)=>{const av=dotAvail(q,d),avK=av||'U';return{q,avK,idx}}).sort((a,b)=>(DOT_ORD[a.avK]??2)-(DOT_ORD[b.avK]??2)||a.idx-b.idx).forEach(({q,avK})=>{
-    const tags=rDropTags(q,d,i),sel=q===cur;
+  ids().filter(q=>q===cur||P[q].roles.includes(SL[i])).map((q,idx)=>{const av=dotAvail(q,d),avK=av||'U',tags=rDropTags(q,d,i);return{q,avK,tags,idx}}).sort((a,b)=>{
+    const dO=(DOT_ORD[a.avK]??2)-(DOT_ORD[b.avK]??2);
+    if(dO)return dO;
+    if(a.avK==='Y'&&b.avK==='Y'){
+      const gO=greenRank(a.tags)-greenRank(b.tags);
+      if(gO)return gO;
+    }
+    return a.idx-b.idx;
+  }).forEach(({q,avK,tags})=>{
+    const sel=q===cur;
     const tagHtml=tags.map(x=>`<span class="t${x.k}" title="${esc(x.tip||'')}">${esc(x.t)}</span>`).join('');
     h+=`<button type="button" class="np-opt" role="option" data-np="${esc(q)}" aria-selected="${sel}"><span class="np-l"><span class="dot dot-${avK}" title="${esc(DOT_LB[avK])}"></span><span class="np-n">${esc(P[q].name)}</span></span>${tagHtml?`<span class="np-t">${tagHtml}</span>`:''}</button>`;
   });
