@@ -105,6 +105,7 @@ const looksLikeServiceSheet=v=>(v||[]).slice(0,5).some(r=>isServiceHeader(r));
 const cleanSvcName=s=>String(s||'').trim().replace(/\s+/g,' ').replace(/\s*(执事|牧师|传道|长老|弟兄|姐妹|夫妇)$/,'').trim();
 const baseAvail=(id,d)=>(SV[id]&&SV[id][d])?'B':((SH[id]&&SH[id].avail[d])||'');
 const DOT_LB={Y:'Available (Yes)',B:'Busy (Service tab / override)',N:'Unavailable (No)',U:'Unmarked (?)'};
+const DOT_ORD={Y:0,B:1,U:2,N:3};
 function dotAvail(pid,d){
   const ov=(DB[pid]&&DB[pid].ov)||{};
   if(Object.prototype.hasOwnProperty.call(ov,d)){const v=ov[d];return v==='N'?'N':v==='B'?'B':v==='Y'?'Y':''}
@@ -574,8 +575,8 @@ function vRoster(){const ds=suns(ym);if(!ids().length)return'<div class="empty">
 const lk=!!LK[ym];let n=0;ds.forEach(d=>SL.forEach((_,i)=>{if(!at(d,i))n++}));
 let h=`<div class="bar"><button data-a="draft"${lk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${lk?' disabled':''}>Clear month</button><span class="sub">${n} empty slot${n==1?'':'s'}</span><button class="g" data-a="lock" style="margin-left:auto" aria-pressed="${lk}" aria-label="${lk?'Unlock':'Lock'} Auto-fill, Clear month and slot edits" title="${lk?'Unlock':'Lock'} Auto-fill, Clear month and slot edits">${lk?'🔒':'🔓'}</button></div><div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
 for(const d of ds){h+=`<section><div class="sh"><h3>${fmt(d)}</h3><button class="rf" data-a="refresh" data-d="${d}"${lk?' disabled':''} title="Refresh: replace people who can’t serve (never clears a name, never fills an empty slot)" aria-label="Refresh ${fmt(d)}">↻</button></div><table class="rt">`;
-SL.forEach((r,i)=>{const cur=at(d,i),x=cur&&P[cur]?iss(cur,d,i):{h:[],s:[]},k=d+'|'+i,hasCur=!!(cur&&P[cur]),av=hasCur?dotAvail(cur,d):'',avK=av||'U';
-const dd=`<div class="np"><button type="button" class="np-btn" data-a="rpick" data-k="${k}" aria-haspopup="listbox" aria-expanded="${rOpen===k}" aria-label="${esc(fmt(d)+' '+CN[i]+': '+(hasCur?P[cur].name:'empty'))}"${lk?' disabled':''}>${hasCur?`<span class="dot dot-${avK}" title="${esc(DOT_LB[avK])}"></span>`:''}<span class="np-n${hasCur?'':' np-empty'}">${hasCur?esc(P[cur].name):'—'}</span><span class="np-car" aria-hidden="true">▾</span></button></div>`;
+SL.forEach((r,i)=>{const cur=at(d,i),x=cur&&P[cur]?iss(cur,d,i):{h:[],s:[]},k=d+'|'+i,hasCur=!!(cur&&P[cur]);
+const dd=`<div class="np"><button type="button" class="np-btn" data-a="rpick" data-k="${k}" aria-haspopup="listbox" aria-expanded="${rOpen===k}" aria-label="${esc(fmt(d)+' '+CN[i]+': '+(hasCur?P[cur].name:'empty'))}"${lk?' disabled':''}><span class="np-n${hasCur?'':' np-empty'}">${hasCur?esc(P[cur].name):'—'}</span><span class="np-car" aria-hidden="true">▾</span></button></div>`;
 h+=`<tr><td>${CN[i]}</td><td>${dd}</td><td class="st">${hasCur&&P[cur].remarks?`<span class="mk">${esc(P[cur].remarks)}</span>`:''}${x.h.map(t=>`<span class="r">${esc(t)}</span>`).join('')}${x.s.map(t=>`<span class="w">${esc(t)}</span>`).join('')}${hasCur&&!x.h.length&&!x.s.length?'<span class="o">✔</span>':''}</td></tr>`});
 h+='</table></section>'}
 h+=`<section><h3>Services per person</h3><table><tr><th>Name</th><th>This month</th><th title="Services in the ${WIN_DAYS} days before this month plus this month (used by Auto-fill)">${WIN_DAYS}d + mo</th><th>${ym.slice(0,4)}</th></tr>`;
@@ -677,8 +678,8 @@ push(e(xr+'trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+xp+'\n%%EOF'));return n
 /* ---------- Roster name dropdown ---------- */
 function rosterMenuHtml(d,i,cur){
   let h=`<button type="button" class="np-opt" role="option" data-np="" aria-selected="${!cur}"><span class="np-l"><span class="np-n" style="color:var(--mu)">—</span></span></button>`;
-  ids().filter(q=>q===cur||P[q].roles.includes(SL[i])).forEach(q=>{
-    const av=dotAvail(q,d),avK=av||'U',tags=rDropTags(q,d,i),sel=q===cur;
+  ids().filter(q=>q===cur||P[q].roles.includes(SL[i])).map((q,idx)=>{const av=dotAvail(q,d),avK=av||'U';return{q,avK,idx}}).sort((a,b)=>(DOT_ORD[a.avK]??2)-(DOT_ORD[b.avK]??2)||a.idx-b.idx).forEach(({q,avK})=>{
+    const tags=rDropTags(q,d,i),sel=q===cur;
     const tagHtml=tags.map(x=>`<span class="t${x.k}" title="${esc(x.tip||'')}">${esc(x.t)}</span>`).join('');
     h+=`<button type="button" class="np-opt" role="option" data-np="${esc(q)}" aria-selected="${sel}"><span class="np-l"><span class="dot dot-${avK}" title="${esc(DOT_LB[avK])}"></span><span class="np-n">${esc(P[q].name)}</span></span>${tagHtml?`<span class="np-t">${tagHtml}</span>`:''}</button>`;
   });
