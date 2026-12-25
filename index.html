@@ -35,7 +35,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .pvt th,.pvt td{border:1px solid #000;text-align:center;padding:0 2px;height:34px;height:3.9cqw;font-size:12px;font-size:clamp(9px,1.79cqw,22px);white-space:normal;word-break:break-all;user-select:text;-webkit-user-select:text}
 .pvt th{background:#d9d9d9;font-weight:700}.pvt td.bn{background:#d9d9d9}.pvt td.hl{background:#ffe066}
 .pvf{display:flex;justify-content:space-between;gap:12px;padding:8px 8px 2px;font-size:11px;font-size:clamp(9px,1.2cqw,15px);color:#444}.pvf .hlt{color:#8a6d00}
-.rt{table-layout:fixed}.rt td:nth-child(1){width:64px}.rt td:nth-child(2){width:min(300px,45%)}.rt select{width:100%}
+.rt{table-layout:fixed}.rt td:nth-child(1){width:104px;white-space:nowrap;padding-right:8px}.rt td:nth-child(2){width:min(300px,45%)}.rt select{width:100%}
+@media (max-width:480px){.rt td:nth-child(1){width:96px;font-size:13px}.rt td:nth-child(2){width:48%}}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;background:var(--dot-u)}
 .dot-Y{background:var(--dot-y)}.dot-B{background:var(--dot-b)}.dot-N{background:var(--dot-n)}.dot-U{background:var(--dot-u)}
 .np{position:relative;width:100%}
@@ -78,9 +79,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <main><h1>🎶 PnW Serving Scheduler</h1><div id="app"></div></main>
 <script>
 const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets';
-const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT','ag_eg'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT','电吉他/吉他'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','ag_eg'];
+const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT','ag_eg'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT','吉他/电吉他'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','ag_eg'];
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,clearConfirm=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',rOpen='',syncAt=null,syncErr='';
+let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],sheetRoleMap={},missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,clearConfirm=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',rOpen='',syncAt=null,syncErr='';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const A=v=>Array.isArray(v)?v:v?[v]:[];
@@ -205,6 +206,27 @@ function parseServiceSheet(v){
 /* ---------- Firebase (shared data) ---------- */
 const firebaseConfig={apiKey:"AIzaSyAOqbTsQoYGubByF3PakBIN6VekjM5vjFc",authDomain:"cgc-pnw-roster.firebaseapp.com",projectId:"cgc-pnw-roster",storageBucket:"cgc-pnw-roster.firebasestorage.app",messagingSenderId:"477625768421",appId:"1:477625768421:web:5cff5214c1fefe23dcb70c"};
 const TABS={vocal_main:'Lead',vocal_sub:'Backup',piano:'Piano',drum:'Drum',bass:'Bass',pa:'PA',ppt:'PPT',ag_eg:'ag_eg'};
+const ROLE_TAB_ALIAS={
+  vocal_main:'vocal_main',
+  vocal_sub:'vocal_sub',
+  piano:'piano',
+  drum:'drum',
+  bass:'bass',
+  pa:'pa',
+  ppt:'ppt',
+  ag_eg:'ag_eg',
+  'ag/eg':'ag_eg',
+  'ag-eg':'ag_eg',
+  'ag eg':'ag_eg',
+  ag:'ag_eg',
+  eg:'ag_eg',
+  guitar:'ag_eg',
+  '电吉他/吉他':'ag_eg',
+  '吉他/电吉他':'ag_eg',
+  '电吉他':'ag_eg',
+  '吉他':'ag_eg'
+};
+const roleKeyOf=title=>ROLE_TAB_ALIAS[String(title||'').trim().toLowerCase().replace(/\s+/g,' ')]||'';
 let user=null,canEdit=false,denied=false,authReady=false,unsub=[],RU={},LK={},BL={},LG=[],logOpen=new Set(),pvSel=null,pvVer={},showCh=false,ddOpen=false,pq='',pqRaw='',logOn=false;
 firebase.initializeApp(firebaseConfig);const auth=firebase.auth(),fs=firebase.firestore(),FV=firebase.firestore.FieldValue;
 const clean=o=>JSON.parse(JSON.stringify(o));
@@ -323,10 +345,19 @@ if(res.status===401){tok=null;syncBusy=false;syncErr='Session expired. Press Syn
 if(res.status===403||res.status===404){syncBusy=false;syncErr='This Google account can’t open the Sheet.';draw();return}
 if(!res.ok)throw new Error(res.status);
 const all=((await res.json()).sheets||[]).map(s=>s.properties).filter(p=>p&&p.title).sort((a,b)=>(a.index||0)-(b.index||0));
-const titles=new Set(all.map(p=>p.title));
-sheetRoleTabs=Object.keys(TABS).filter(t=>titles.has(t));
-missingRoles=Object.keys(TABS).filter(t=>!titles.has(t));
-sheetTabs=all.filter(p=>!TABS[p.title]).map(p=>Object.assign({},p,{isSvc:isServiceTab(p.title)})).sort((a,b)=>(!!a.hidden-!!b.hidden)||(a.index||0)-(b.index||0));
+sheetRoleMap={};
+const matchedKeys=new Set(),matchedTitles=new Set();
+all.forEach(p=>{
+  const rk=roleKeyOf(p.title);
+  if(rk&&TABS[rk]){
+    sheetRoleMap[p.title]=TABS[rk];
+    matchedKeys.add(rk);
+    matchedTitles.add(p.title);
+  }
+});
+sheetRoleTabs=Object.keys(sheetRoleMap);
+missingRoles=Object.keys(TABS).filter(k=>!matchedKeys.has(k));
+sheetTabs=all.filter(p=>!matchedTitles.has(p.title)).map(p=>Object.assign({},p,{isSvc:isServiceTab(p.title)})).sort((a,b)=>(!!a.hidden-!!b.hidden)||(a.index||0)-(b.index||0)).slice(0,2);
 if(!sheetTabs.length){syncBusy=false;syncErr='No schedule or Service tabs found in the Sheet.';draw();return}
 if(!sheetTabs.some(p=>p.title===pickTab)){const def=sheetTabs.find(p=>p.title===lastTab)||sheetTabs.find(p=>!p.isSvc)||sheetTabs[0];pickTab=def.title}
 pickOpen=true;syncBusy=false;draw()}catch(e){syncBusy=false;syncErr='Couldn’t load Sheet tab list. Check your connection and try again.';draw()}}
@@ -371,10 +402,19 @@ try{sh=parseSheet(vals0)}catch(pe){
 }
 const mg=mergeSheet(SH,sh,SD);SH=mg.SH;SD=mg.SD;TD=(sh.__dates||[]).slice().sort();
 const payload={SH,SD,TD,tab:t,at:Date.now()};
-if(rTabs.length){const m={},miss=new Set(missingRoles.map(n=>TABS[n]));
-if(miss.size)Object.keys(RL).forEach(id=>{const keep=(RL[id]||[]).filter(r=>miss.has(r));if(keep.length)m[id]=keep});
-rTabs.forEach((n,i)=>((vr[i+1]&&vr[i+1].values)||[]).slice(1).forEach(row=>{const cn=((row&&row[0])||'').trim().split(/\s+/)[0];if(!cn)return;const id='s'+hash(cn),arr=(m[id]=m[id]||[]);if(!arr.includes(TABS[n]))arr.push(TABS[n])}));
-RL=m;rolesOk=true;payload.RL=RL;payload.rolesOk=rolesOk}
+if(rTabs.length){
+  const m={},miss=new Set(missingRoles.map(k=>TABS[k]));
+  if(miss.size)Object.keys(RL).forEach(id=>{const keep=(RL[id]||[]).filter(r=>miss.has(r));if(keep.length)m[id]=keep});
+  rTabs.forEach((n,i)=>((vr[i+1]&&vr[i+1].values)||[]).slice(1).forEach(row=>{
+    const cn=((row&&row[0])||'').trim().split(/\s+/)[0];
+    if(!cn)return;
+    const roleName=sheetRoleMap[n];
+    if(!roleName)return;
+    const id='s'+hash(cn),arr=(m[id]=m[id]||[]);
+    if(!arr.includes(roleName))arr.push(roleName);
+  }));
+  RL=m;rolesOk=true;payload.RL=RL;payload.rolesOk=rolesOk;
+}
 lastTab=t;pvSel=null;syncAt=new Date(payload.at);pickOpen=false;syncBusy=false;rebuild();
 if(missingRoles.length)note='Synced “'+t+'”, but missing role tab(s): '+missingRoles.join(', ')+' — kept previous roles for those tab(s).';else if(/^Synced /.test(note))note='';
 fs.collection('sheet').doc('latest').set(clean(payload),{mergeFields:Object.keys(payload)}).catch(fail);log(TL[tab],'Sync Sheet ('+t+')');draw()}catch(e){syncBusy=false;syncErr='Sync failed. Check your connection and the Sheet layout, then try again.';draw()}}
@@ -397,7 +437,7 @@ if(cnt(pid,d.slice(0,7),d+'|'+i)+1>p.max)h.push('Over monthly max');
 const nth=Math.ceil(+d.slice(8)/7);if(p.nth.length&&!p.nth.includes(nth))h.push('Only Sunday '+p.nth.join('/')+' of month');
 for(const q of Object.keys(P))if(q!==pid&&on(d,q,-1)&&(P[q].avoid.includes(pid)||p.avoid.includes(q)))h.push('Avoid '+P[q].name.split(/\s+/)[0]);
 p.partner.forEach(q=>{if(P[q]&&!on(d,q,-1))s.push('Wants '+P[q].name.split(/\s+/)[0])});return{h,s}}
-function fillPlan(m,b2bOut){
+function fillPlan(m,b2bOut,warnOut){
   const ds=suns(m),lo=add(m+'-01',-WIN_DAYS),hi=m+'-31',pids=Object.keys(P).sort();
   const empty=[];ds.forEach(d=>SL.forEach((_,i)=>{if(!at(d,i))empty.push([d,i])}));
   if(!empty.length)return{};
@@ -561,21 +601,134 @@ function fillPlan(m,b2bOut){
     return out;
   }
 
+  function repairEmptySlots(emptySlots,addedMap,warnOut){
+    const autoByDay={};
+    emptySlots.forEach(([d,i])=>{(autoByDay[d]=autoByDay[d]||new Set()).add(i)});
+
+    const dayPpl={},moCnt={},winCnt={},roleCnt={};
+    const addRole=(u,r,delta)=>{
+      roleCnt[u]=roleCnt[u]||{};
+      roleCnt[u][r]=(roleCnt[u][r]||0)+delta;
+    };
+    Object.keys(R).forEach(k=>{
+      const q=R[k];if(!P[q])return;
+      const[d,si]=k.split('|'),i=+si;
+      (dayPpl[d]=dayPpl[d]||new Set()).add(q);
+      if(d.startsWith(m))moCnt[q]=(moCnt[q]||0)+1;
+      if(d>=lo&&d<=hi){winCnt[q]=(winCnt[q]||0)+1;addRole(q,SL[i],1)}
+    });
+
+    const hasAvoid=(q,dSet)=>{
+      const p=P[q];if(!p)return false;
+      for(const x of dSet)if(x!==q&&((P[x]&&P[x].avoid.includes(q))||p.avoid.includes(x)))return true;
+      return false;
+    };
+    const partnerBonus=(q,dSet)=>{
+      let b=0;const p=P[q];
+      if(p)p.partner.forEach(x=>{if(dSet.has(x))b+=5});
+      dSet.forEach(x=>{if(x!==q&&P[x]&&P[x].partner.includes(q))b+=5});
+      return b;
+    };
+    const penOf=(q,d,i,dSet)=>{
+      const p=P[q];
+      if(!p||p.avail[d]!=='Y'||!p.roles.includes(SL[i]))return Infinity;
+      if(hasAvoid(q,dSet))return Infinity;
+      const nth=Math.ceil(+d.slice(8)/7);
+      const b2b=(on(add(d,-7),q,-1)||on(add(d,7),q,-1))?1:0;
+      const cap=((moCnt[q]||0)+1>(p.max||3))?1:0;
+      const badNth=(p.nth&&p.nth.length&&!p.nth.includes(nth))?1:0;
+      return b2b*10+cap*100+badNth*100;
+    };
+    const fairOf=(q,i,dSet)=>
+      (winCnt[q]||0)*10+((roleCnt[q]&&roleCnt[q][SL[i]])||0)*ROLE_W
+      -partnerBonus(q,dSet)+(P[q].roles.length||0)*0.5;
+
+    const isBetter=(cand,best)=>!best
+      ||cand.pen<best.pen
+      ||(cand.pen===best.pen&&cand.fair<best.fair-1e-9);
+
+    for(const maxPen of [10,210]){
+      const stillEmpty=emptySlots.filter(([d,i])=>!at(d,i));
+      for(const[d,startSlot]of stillEmpty){
+        if(at(d,startSlot))continue;
+        const dSet=dayPpl[d]||(dayPpl[d]=new Set());
+        let best=null;
+
+        const dfs=(curSlot,moved,chain,depth)=>{
+          if(depth>5)return;
+          for(const q of pids){
+            if(dSet.has(q))continue;
+            const pen=penOf(q,d,curSlot,dSet);
+            if(pen>maxPen)continue;
+            const cand={pen,fair:fairOf(q,curSlot,dSet),chain:chain.concat({slot:curSlot,person:q,fromSlot:-1})};
+            if(isBetter(cand,best))best=cand;
+          }
+          const movable=autoByDay[d];
+          if(!movable)return;
+          for(const s of movable){
+            if(s===curSlot||moved.has(s))continue;
+            const u=at(d,s);
+            if(!u||!P[u]||P[u].avail[d]!=='Y'||!P[u].roles.includes(SL[curSlot]))continue;
+            moved.add(s);
+            chain.push({slot:curSlot,person:u,fromSlot:s});
+            dfs(s,moved,chain,depth+1);
+            chain.pop();
+            moved.delete(s);
+          }
+        };
+
+        dfs(startSlot,new Set([startSlot]),[],0);
+        if(!best)continue;
+
+        best.chain.forEach(({slot,person,fromSlot})=>{
+          const key=d+'|'+slot;
+          R[key]=person;
+          addedMap[key]=person;
+          if(fromSlot>=0){
+            addRole(person,SL[fromSlot],-1);
+            addRole(person,SL[slot],1);
+            if(warnOut){const fk=d+'|'+fromSlot;if(warnOut.has(fk)){warnOut.set(key,warnOut.get(fk));warnOut.delete(fk)}}
+          }else{
+            dSet.add(person);
+            moCnt[person]=(moCnt[person]||0)+1;
+            winCnt[person]=(winCnt[person]||0)+1;
+            addRole(person,SL[slot],1);
+            if(warnOut){
+              const p=P[person],nth=Math.ceil(+d.slice(8)/7),tags=[];
+              if(moCnt[person]>(p.max||3))tags.push('Cap '+(moCnt[person]-1)+'/'+(p.max||3));
+              if(p.nth&&p.nth.length&&!p.nth.includes(nth))tags.push('Only Sun '+p.nth.join('/'));
+              if(tags.length)warnOut.set(key,tags.join(', '));
+            }
+          }
+        });
+      }
+    }
+  }
+
   const added=solvePass(empty,false,20000);
   Object.keys(added).forEach(k=>R[k]=added[k]);
   const rem=empty.filter(([d,i])=>!(d+'|'+i in added));
   if(rem.length){
     const p2r=solvePass(rem,true,6000);
     Object.keys(p2r).forEach(k=>{R[k]=p2r[k];added[k]=p2r[k]});
-    if(b2bOut)Object.keys(p2r).forEach(k=>{if(isB2B(p2r[k],k.slice(0,10)))b2bOut.add(k)});
   }
+  repairEmptySlots(empty,added,warnOut);
+  if(b2bOut)Object.keys(added).forEach(k=>{if(isB2B(added[k],k.slice(0,10)))b2bOut.add(k)});
   return added;
 }
-function draft(){if(!canEdit||LK[ym])return;const b2b=new Set(),added=fillPlan(ym,b2b);pushRoster(added);
-const bl=[...b2b].sort().map(k=>{const sp=k.split('|');return fmt(sp[0])+' '+CN[+sp[1]]+' '+dn(added[k])});
-log('Roster','Auto-filled '+Object.keys(added).length+' empty slot(s)'+(bl.length?', '+bl.length+' back-to-back fallback':'')+' ('+monLabel(ym)+')');
-note=bl.length?'Auto-filled with back-to-back Sunday fallback (no one else available): '+bl.join(', ')+'.':'';
-draw()}
+function draft(){
+  if(!canEdit||LK[ym])return;
+  const b2b=new Set(),warn=new Map(),added=fillPlan(ym,b2b,warn);
+  pushRoster(added);
+  const bl=[...b2b].sort().map(k=>{const sp=k.split('|');return fmt(sp[0])+' '+CN[+sp[1]]+' '+dn(added[k])});
+  const wl=[...warn.entries()].sort().map(([k,t])=>{const sp=k.split('|');return fmt(sp[0])+' '+CN[+sp[1]]+' '+dn(added[k])+' ('+t+')'});
+  log('Roster','Auto-filled '+Object.keys(added).length+' empty slot(s)'+(bl.length?', '+bl.length+' back-to-back fallback':'')+(wl.length?', '+wl.length+' tag fallback':'')+' ('+monLabel(ym)+')');
+  const msgs=[];
+  if(bl.length)msgs.push('Back-to-back Sunday fallback (no one else available): '+bl.join(', ')+'.');
+  if(wl.length)msgs.push('Other tag fallback (to avoid empty slots): '+wl.join(', ')+'.');
+  note=msgs.join(' ');
+  draw();
+}
 
 /* ---------- views ---------- */
 function vRoster(){const ds=suns(ym);if(!ids().length)return'<div class="empty">'+'No people yet. An editor needs to press Sync Sheet to load the Google Sheet.'+'</div>';
@@ -620,7 +773,7 @@ return{src:liveMonth(m),at:RU[m]||0,baseA:ch&&last?vl[last].a:null,sel:'latest',
 function hasAgEg(mons,V){return mons.some(m=>suns(m).some(d=>!!(V[m]&&V[m].src[d+'|8'])))}
 function previewTable(mons,ch){const V={};mons.forEach(m=>V[m]=mview(m,ch));const upd=Math.max(0,...mons.map(m=>V[m].at))||Date.now();
 const showAg=hasAgEg(mons,V),cols=showAg?SL.map((_,i)=>i):SL.slice(0,8).map((_,i)=>i),totW=110+cols.length*140;
-let h='<table class="pvt"><colgroup><col style="width:'+(110/totW*100)+'%">'+cols.map(()=>'<col style="width:'+(140/totW*100)+'%">').join('')+'</colgroup><tr><th>日期</th><th>领唱</th><th colspan="2">助唱</th><th>司琴</th><th>贝斯</th><th>鼓手</th><th>音响</th><th>PPT</th>'+(showAg?'<th>电吉他/吉他</th>':'')+'</tr>';
+let h='<table class="pvt"><colgroup><col style="width:'+(110/totW*100)+'%">'+cols.map(()=>'<col style="width:'+(140/totW*100)+'%">').join('')+'</colgroup><tr><th>日期</th><th>领唱</th><th colspan="2">助唱</th><th>司琴</th><th>贝斯</th><th>鼓手</th><th>音响</th><th>PPT</th>'+(showAg?'<th>吉他/电吉他</th>':'')+'</tr>';
 mons.forEach(m=>{const v=V[m];h+='<tr><td class="bn" colspan="'+(cols.length+1)+'">'+monLabel(m)+'</td></tr>';
 suns(m).forEach(d=>{h+='<tr><td>'+(+d.slice(8))+'-'+MN[+d.slice(5,7)-1]+'</td>'+cols.map(i=>{const q=v.src[d+'|'+i],c=v.baseA&&isChanged(v.baseA,v.src,d,i);return'<td'+(c?' class="hl"':'')+'>'+(q&&P[q]?esc(P[q].name.split(/\s+/)[0]):'')+'</td>'}).join('')+'</tr>'})});
 return h+'</table><div class="pvf"><span class="hlt">'+(ch?'Highlighted = Recent update':'')+'</span><span>Updated at: '+fmtU(upd)+'</span></div>'}
@@ -662,7 +815,7 @@ function sheetCanvas(mons,ch){
   c.fillStyle='#fff';c.fillRect(0,0,W,H+FH+4);c.translate(0,2);c.strokeStyle='#000';c.lineWidth=1.2;c.textAlign='center';c.textBaseline='middle';
   const F='"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC","Heiti SC",sans-serif',ln=(x1,y1,x2,y2)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()};
   c.fillStyle='#d9d9d9';c.fillRect(0,0,W,HH);c.fillStyle='#000';c.font='bold 22px '+F;
-  const hd=['日期','领唱','助唱',null,'司琴','贝斯','鼓手','音响','PPT'];if(showAg)hd.push('电吉他/吉他');hd.forEach((t,i)=>{if(!t)return;const x2=t==='助唱'?xs[i+2]:xs[i+1];c.fillText(t,(xs[i]+x2)/2,HH/2)});
+  const hd=['日期','领唱','助唱',null,'司琴','贝斯','鼓手','音响','PPT'];if(showAg)hd.push('吉他/电吉他');hd.forEach((t,i)=>{if(!t)return;const x2=t==='助唱'?xs[i+2]:xs[i+1];c.fillText(t,(xs[i]+x2)/2,HH/2)});
   xs.forEach((x,i)=>{if(i!==3)ln(x,0,x,HH)});ln(0,HH,W,HH);ln(0,0,W,0);
   let y=HH;c.font='22px '+F;
   rows.forEach(r=>{if(r.b){c.fillStyle='#d9d9d9';c.fillRect(0,y,W,RH);c.fillStyle='#000';c.fillText(r.b,W/2,y+RH/2);ln(0,y,0,y+RH);ln(W,y,W,y+RH)}
@@ -1014,7 +1167,7 @@ function chatVis(){if(!CH.root)return;const ok=!!(user&&canEdit&&!denied);CH.fab
 chatInit();
 draw();
 auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};
-if(!u){closeRosterMenu(false);P={};R={};DB={};SH={};SD=[];TD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';draw();return}
+if(!u){closeRosterMenu(false);P={};R={};DB={};SH={};SD=[];TD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];sheetRoleMap={};missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';draw();return}
 const err=e=>{if(e&&e.code==='permission-denied')denied=true;else note='Connection problem. Reload the page.';draw()};
 unsub.push(fs.collection('config').doc('access').onSnapshot(()=>{canEdit=true;startLog();draw()},()=>{canEdit=false;draw()}));
 unsub.push(fs.collection('people').onSnapshot(q=>{denied=false;DB={};q.docs.forEach(d=>DB[d.id]=d.data());rebuild();draw()},err));
