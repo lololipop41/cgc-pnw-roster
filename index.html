@@ -816,10 +816,11 @@ function monthEdited(m,a){const live=liveMonth(m);return suns(m).some(d=>SL.some
 function mview(m,ch){const sel=pvVer[m]||'latest',vl=verList(m),nums=vNums(m),last=nums[nums.length-1];
 if(sel!=='latest'&&vl[sel]){const p=nums.filter(x=>x<+sel).pop();return{src:vl[sel].a,at:vl[sel].at||0,baseA:ch&&p?vl[p].a:null,sel:+sel,cmp:p||0}}
 return{src:liveMonth(m),at:RU[m]||0,baseA:ch&&last?vl[last].a:null,sel:'latest',cmp:last||0}}
+const PREVIEW_ORDER=[0,1,2,3,4,5,6,7,8,9];
 function previewCols(mons,V){
   const hasSlot=idx=>mons.some(m=>suns(m).some(d=>!!(V[m]&&V[m].src[d+'|'+idx])));
   const showAg=hasSlot(AG_IDX),showEg=hasSlot(EG_IDX);
-  return DISPLAY_ORDER.filter(i=>(i!==AG_IDX||showAg)&&(i!==EG_IDX||showEg));
+  return PREVIEW_ORDER.filter(i=>(i!==AG_IDX||showAg)&&(i!==EG_IDX||showEg));
 }
 function previewTable(mons,ch){const V={};mons.forEach(m=>V[m]=mview(m,ch));const upd=Math.max(0,...mons.map(m=>V[m].at))||Date.now();
 const cols=previewCols(mons,V),totW=110+cols.length*140;
