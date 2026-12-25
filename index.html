@@ -79,7 +79,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <main><h1>🎶 PnW Serving Scheduler</h1><div id="app"></div></main>
 <script>
 const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets';
-const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT','ag_eg'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT','吉他/电吉他'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','ag_eg'];
+const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT','吉他','电吉他'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],DISPLAY_ORDER=[0,1,2,3,4,8,9,5,6,7],AG_IDX=8,EG_IDX=9;
+const normRoles=arr=>{const out=[];A(arr).forEach(r=>{if(r==='ag_eg')out.push('AG','EG');else if(r)out.push(r)});return[...new Set(out)]};
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],sheetRoleMap={},missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,clearConfirm=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',rOpen='',syncAt=null,syncErr='';
 const $=s=>document.querySelector(s);
@@ -145,7 +146,9 @@ function rDropTags(pid,d,i){
 function inferRoles(t){t=(t||'').replace(/青团\S*/g,'');const T=t.toLowerCase(),r=[];
 if(/领唱/.test(t))r.push('Lead');if(/助唱/.test(t))r.push('Backup');if(/钢琴|司琴|助琴/.test(t))r.push('Piano');
 if(/bass|贝斯/.test(T))r.push('Bass');if(/drum|鼓/.test(T))r.push('Drum');if(/\bpa\b|音响/.test(T))r.push('PA');if(/ppt/.test(T))r.push('PPT');
-if(/吉他|guitar|\bag\b|\beg\b|\bag\/eg\b/.test(T))r.push('ag_eg');
+const hasAg=/(?:^|[^a-z0-9])ag(?:[^a-z0-9]|$)|acoustic|木吉他/.test(T),hasEg=/(?:^|[^a-z0-9])eg(?:[^a-z0-9]|$)|electric|电吉他/.test(T);
+if(hasAg)r.push('AG');if(hasEg)r.push('EG');
+if(!hasAg&&!hasEg&&/吉他|guitar/.test(T))r.push('AG','EG');
 return r.length?r:ROLES.slice()}
 function guessPartners(id,out){const t=(out[id].remarks||'').toLowerCase();if(!/安排|排我|一起/.test(t))return[];
 return Object.keys(out).filter(q=>{if(q===id)return false;const tk=out[q].name.split(/\s+/),cn=tk[0],en=tk.slice(1).map(x=>x.toLowerCase());
@@ -205,7 +208,8 @@ function parseServiceSheet(v){
 
 /* ---------- Firebase (shared data) ---------- */
 const firebaseConfig={apiKey:"AIzaSyAOqbTsQoYGubByF3PakBIN6VekjM5vjFc",authDomain:"cgc-pnw-roster.firebaseapp.com",projectId:"cgc-pnw-roster",storageBucket:"cgc-pnw-roster.firebasestorage.app",messagingSenderId:"477625768421",appId:"1:477625768421:web:5cff5214c1fefe23dcb70c"};
-const TABS={vocal_main:'Lead',vocal_sub:'Backup',piano:'Piano',drum:'Drum',bass:'Bass',pa:'PA',ppt:'PPT',ag_eg:'ag_eg'};
+const TABS={vocal_main:'Lead',vocal_sub:'Backup',piano:'Piano',drum:'Drum',bass:'Bass',pa:'PA',ppt:'PPT',ag:'AG',eg:'EG'};
+const COMBO_TABS=new Set(['ag_eg']);
 const ROLE_TAB_ALIAS={
   vocal_main:'vocal_main',
   vocal_sub:'vocal_sub',
@@ -214,20 +218,34 @@ const ROLE_TAB_ALIAS={
   bass:'bass',
   pa:'pa',
   ppt:'ppt',
+  ag:'ag',
+  eg:'eg',
+  '木吉他':'ag',
+  '吉他':'ag',
+  '电吉他':'eg',
   ag_eg:'ag_eg',
   'ag/eg':'ag_eg',
   'ag-eg':'ag_eg',
   'ag eg':'ag_eg',
-  ag:'ag_eg',
-  eg:'ag_eg',
   guitar:'ag_eg',
   '电吉他/吉他':'ag_eg',
-  '吉他/电吉他':'ag_eg',
-  '电吉他':'ag_eg',
-  '吉他':'ag_eg'
+  '吉他/电吉他':'ag_eg'
 };
 const roleKeyOf=title=>ROLE_TAB_ALIAS[String(title||'').trim().toLowerCase().replace(/\s+/g,' ')]||'';
-let user=null,canEdit=false,denied=false,authReady=false,unsub=[],RU={},LK={},BL={},LG=[],logOpen=new Set(),pvSel=null,pvVer={},showCh=false,ddOpen=false,pq='',pqRaw='',logOn=false;
+const isComboTab=rk=>COMBO_TABS.has(rk);
+const roleTabTargets=rk=>isComboTab(rk)?['AG','EG']:(TABS[rk]?[TABS[rk]]:[]);
+function parseAgEgInst(cell){
+  const s=String(cell||'').trim().toLowerCase();
+  if(!s)return['AG','EG'];
+  const out=[];
+  if(/(?:^|[^a-z0-9])ag(?:[^a-z0-9]|$)|acoustic|木吉他/.test(s))out.push('AG');
+  if(/(?:^|[^a-z0-9])eg(?:[^a-z0-9]|$)|electric|电吉他/.test(s))out.push('EG');
+  return out.length?out:['AG','EG'];
+}
+let user=null,canEdit=false,denied=false,authReady=false,unsub=[],RU={},LK={},LKD={},BL={},LG=[],logOpen=new Set(),pvSel=null,pvVer={},showCh=false,ddOpen=false,pq='',pqRaw='',logOn=false;
+const isMonthLocked=m=>!!LK[m];
+const isDayOwnLocked=d=>!!LKD[d];
+const isDayLocked=d=>!!(LK[d.slice(0,7)]||LKD[d]);
 firebase.initializeApp(firebaseConfig);const auth=firebase.auth(),fs=firebase.firestore(),FV=firebase.firestore.FieldValue;
 const clean=o=>JSON.parse(JSON.stringify(o));
 const fail=()=>{note='Couldn’t save. You may not have edit access, or you are offline.';draw()};
@@ -237,7 +255,7 @@ function startLog(){if(logOn)return;logOn=true;unsub.push(fs.collection('logs').
 const sheetMs=()=>{if(TD.length)return[...new Set(TD.map(d=>d.slice(0,7)))].sort();const today=curMonth(),nxt=nextMonth();return[...new Set([...Object.values(SH).flatMap(p=>Object.keys(p.avail||{})),...Object.values(DB).flatMap(d=>Object.keys(d.ov||{})),...Object.keys(R),...SD].map(k=>k.slice(0,7)).concat(today,nxt))].sort()};
 const pvList=()=>{const ms=sheetMs(),def=ms.includes(curMonth())?curMonth():(ms[0]||curMonth());return(pvSel?pvSel.filter(m=>ms.includes(m)):[def]).slice().sort()};
 function dlBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
-function refreshDay(d){if(!canEdit||LK[d.slice(0,7)])return;
+function refreshDay(d){if(!canEdit||isDayLocked(d))return;
   const mo=d.slice(0,7),old=SL.map((_,i)=>at(d,i)||''),S=SL.map((_,i)=>i).filter(i=>old[i]);
   /* only slots that already have a name */
   if(!S.length){note='Nothing to refresh on '+fmt(d)+'. No names are selected.';draw();return}
@@ -280,7 +298,10 @@ function refreshDay(d){if(!canEdit||LK[d.slice(0,7)])return;
   if(b2bOnly.length)msgs.push('Back-to-back Sunday fallback used (no one else available): '+b2bOnly.join(', ')+'.');
   note=msgs.length?msgs.join(' '):(mv?'':'Nothing to change on '+fmt(d)+'. Everyone selected can still serve.');
   draw()}
-function toggleLock(){if(!canEdit)return;LK[ym]=!LK[ym];fs.collection('roster').doc('m'+ym).set({lk:!!LK[ym]},{merge:true}).catch(fail);log('Roster',(LK[ym]?'Locked':'Unlocked')+' month ('+monLabel(ym)+')');draw()}
+function setMonthLock(m,want){if(!canEdit||!m)return;const v=!!want;LK[m]=v;fs.collection('roster').doc('m'+m).set({lk:v},{merge:true}).catch(fail);log('Roster',(v?'Locked':'Unlocked')+' month ('+monLabel(m)+')');draw()}
+function toggleLock(){if(!canEdit)return;setMonthLock(ym,!LK[ym])}
+function setDayLock(d,want){if(!canEdit||!d)return;const m=d.slice(0,7),v=!!want;if(v)LKD[d]=true;else delete LKD[d];fs.collection('roster').doc('m'+m).set({ld:{[d]:v?true:FV.delete()}},{merge:true}).catch(fail);log('Roster',(v?'Locked':'Unlocked')+' '+ord(+d.slice(8))+' ('+monLabel(m)+')');draw()}
+function toggleDayLock(d){if(!canEdit||!d||isMonthLocked(d.slice(0,7)))return;setDayLock(d,!isDayOwnLocked(d))}
 async function doExport(kind){ddOpen=false;const ms=pvList();if(!ms.length){note='Pick at least one month.';draw();return}
 const cv=sheetCanvas(ms,showCh);
 try{if(kind==='pdf')dlBlob(await makePdf(cv),'PnW-schedule.pdf');else dlBlob(await new Promise(r=>cv.toBlob(r,'image/jpeg',.93)),'PnW-schedule.jpg')}catch(x){note='Couldn’t create the file.';draw();return}
@@ -321,9 +342,20 @@ async function exportBackup(){
   }catch(e){note='Couldn’t create JSON backup. Check your connection and try again.'}
   finally{bakBusy=false;draw()}
 }
-function slot(k,v){if(!canEdit||LK[k.slice(0,7)])return;v?R[k]=v:delete R[k];fs.collection('roster').doc('m'+k.slice(0,7)).set({a:{[k]:v?v:FV.delete()},u:Date.now()},{merge:true}).catch(fail);RU[k.slice(0,7)]=Date.now();draw()}
+function slot(k,v){const d=k.slice(0,10);if(!canEdit||isDayLocked(d))return;v?R[k]=v:delete R[k];fs.collection('roster').doc('m'+k.slice(0,7)).set({a:{[k]:v?v:FV.delete()},u:Date.now()},{merge:true}).catch(fail);RU[k.slice(0,7)]=Date.now();draw()}
 function pushRoster(added){const by={};Object.keys(added).forEach(k=>{const m=k.slice(0,7);(by[m]=by[m]||{})[k]=added[k]});Object.keys(by).forEach(m=>{RU[m]=Date.now();fs.collection('roster').doc('m'+m).set({a:by[m],u:Date.now()},{merge:true}).catch(fail)})}
-function clearMonth(){if(!canEdit||LK[ym])return;Object.keys(R).filter(k=>k.startsWith(ym)).forEach(k=>delete R[k]);fs.collection('roster').doc('m'+ym).set({a:{},u:Date.now()},{mergeFields:['a','u']}).catch(fail);RU[ym]=Date.now();log('Roster','Clear month ('+monLabel(ym)+')');draw()}
+function clearMonth(){
+  if(!canEdit||isMonthLocked(ym))return;
+  const ds=suns(ym),hasLk=Object.keys(LKD).some(d=>d.startsWith(ym)&&LKD[d]);
+  if(!hasLk){Object.keys(R).filter(k=>k.startsWith(ym)).forEach(k=>delete R[k]);fs.collection('roster').doc('m'+ym).set({a:{},u:Date.now()},{mergeFields:['a','u']}).catch(fail);RU[ym]=Date.now();log('Roster','Clear month ('+monLabel(ym)+')');draw();return}
+  if(ds.every(isDayLocked)){note='All Sundays in '+monLabel(ym)+' are locked. Nothing cleared.';draw();return}
+  const del={};Object.keys(R).forEach(k=>{if(k.startsWith(ym)&&!isDayLocked(k.slice(0,10))){delete R[k];del[k]=FV.delete()}});
+  if(Object.keys(del).length){fs.collection('roster').doc('m'+ym).set({a:del,u:Date.now()},{merge:true}).catch(fail);RU[ym]=Date.now()}
+  const kept=ds.filter(isDayOwnLocked);
+  log('Roster','Clear unlocked Sundays ('+monLabel(ym)+(kept.length?', kept locked: '+kept.map(d=>ord(+d.slice(8))).join(', '):'')+')');
+  note=kept.length?'Cleared unlocked Sundays. Kept locked: '+kept.map(fmt).join(', ')+'.':'';
+  draw();
+}
 function login(){note='';auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>{if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request'){note='Sign-in failed ('+e.code+'). Check that this website is in Firebase → Authentication → Authorized domains.';draw()}})}
 
 /* ---------- Google Sheet (read-only, editors only) ---------- */
@@ -346,17 +378,18 @@ if(res.status===403||res.status===404){syncBusy=false;syncErr='This Google accou
 if(!res.ok)throw new Error(res.status);
 const all=((await res.json()).sheets||[]).map(s=>s.properties).filter(p=>p&&p.title).sort((a,b)=>(a.index||0)-(b.index||0));
 sheetRoleMap={};
-const matchedKeys=new Set(),matchedTitles=new Set();
+const matchedRoles=new Set(),matchedTitles=new Set();
 all.forEach(p=>{
   const rk=roleKeyOf(p.title);
-  if(rk&&TABS[rk]){
-    sheetRoleMap[p.title]=TABS[rk];
-    matchedKeys.add(rk);
-    matchedTitles.add(p.title);
-  }
+  if(!rk)return;
+  const targets=roleTabTargets(rk);
+  if(!targets.length)return;
+  sheetRoleMap[p.title]={key:rk,combo:isComboTab(rk),roles:targets};
+  targets.forEach(r=>matchedRoles.add(r));
+  matchedTitles.add(p.title);
 });
 sheetRoleTabs=Object.keys(sheetRoleMap);
-missingRoles=Object.keys(TABS).filter(k=>!matchedKeys.has(k));
+missingRoles=Object.keys(TABS).filter(k=>!matchedRoles.has(TABS[k]));
 sheetTabs=all.filter(p=>!matchedTitles.has(p.title)).map(p=>Object.assign({},p,{isSvc:isServiceTab(p.title)})).sort((a,b)=>(!!a.hidden-!!b.hidden)||(a.index||0)-(b.index||0)).slice(0,2);
 if(!sheetTabs.length){syncBusy=false;syncErr='No schedule or Service tabs found in the Sheet.';draw();return}
 if(!sheetTabs.some(p=>p.title===pickTab)){const def=sheetTabs.find(p=>p.title===lastTab)||sheetTabs.find(p=>!p.isSvc)||sheetTabs[0];pickTab=def.title}
@@ -365,7 +398,7 @@ pickOpen=true;syncBusy=false;draw()}catch(e){syncBusy=false;syncErr='Couldn’t 
 async function syncGo(){const selEl=document.getElementById('stab');if(selEl&&selEl.value)pickTab=selEl.value;
 const t=pickTab;if(!t)return;if(!tok||Date.now()>tokExp){tok=null;signIn();return}syncErr='';syncBusy=true;draw();
 try{const svcOnly=isServiceTab(t),rTabs=svcOnly?[]:sheetRoleTabs;
-const rs=[svcOnly?qTab(t)+'!A1:Z200':qTab(t)+'!A1:AH80',...rTabs.map(n=>qTab(n)+'!A1:A80')],
+const rs=[svcOnly?qTab(t)+'!A1:Z200':qTab(t)+'!A1:AH80',...rTabs.map(n=>{const info=sheetRoleMap[n];return qTab(n)+(info&&info.combo?'!A1:D80':'!A1:A80')})],
 url='https://sheets.googleapis.com/v4/spreadsheets/'+SID+'/values:batchGet?majorDimension=ROWS&'+rs.map(r=>'ranges='+encodeURIComponent(r)).join('&'),
 res=await fetch(url,{headers:{Authorization:'Bearer '+tok}});
 if(res.status===401){tok=null;syncBusy=false;syncErr='Session expired. Press Sync Sheet again.';draw();return}
@@ -404,15 +437,18 @@ const mg=mergeSheet(SH,sh,SD);SH=mg.SH;SD=mg.SD;TD=(sh.__dates||[]).slice().sort
 const payload={SH,SD,TD,tab:t,at:Date.now()};
 if(rTabs.length){
   const m={},miss=new Set(missingRoles.map(k=>TABS[k]));
-  if(miss.size)Object.keys(RL).forEach(id=>{const keep=(RL[id]||[]).filter(r=>miss.has(r));if(keep.length)m[id]=keep});
-  rTabs.forEach((n,i)=>((vr[i+1]&&vr[i+1].values)||[]).slice(1).forEach(row=>{
-    const cn=((row&&row[0])||'').trim().split(/\s+/)[0];
-    if(!cn)return;
-    const roleName=sheetRoleMap[n];
-    if(!roleName)return;
-    const id='s'+hash(cn),arr=(m[id]=m[id]||[]);
-    if(!arr.includes(roleName))arr.push(roleName);
-  }));
+  if(miss.size)Object.keys(RL).forEach(id=>{const keep=normRoles(RL[id]||[]).filter(r=>miss.has(r));if(keep.length)m[id]=keep});
+  rTabs.forEach((n,i)=>{
+    const info=sheetRoleMap[n];
+    if(!info)return;
+    ((vr[i+1]&&vr[i+1].values)||[]).slice(1).forEach(row=>{
+      const cn=((row&&row[0])||'').trim().split(/\s+/)[0];
+      if(!cn)return;
+      const id='s'+hash(cn),arr=(m[id]=m[id]||[]);
+      const toAdd=info.combo?parseAgEgInst(row&&row[3]):info.roles;
+      toAdd.forEach(roleName=>{if(!arr.includes(roleName))arr.push(roleName)});
+    });
+  });
   RL=m;rolesOk=true;payload.RL=RL;payload.rolesOk=rolesOk;
 }
 lastTab=t;pvSel=null;syncAt=new Date(payload.at);pickOpen=false;syncBusy=false;rebuild();
@@ -424,7 +460,7 @@ function rebuild(){P={};new Set([...Object.keys(SH),...Object.keys(DB)]).forEach
 const svc=SV[id]||{},avail=Object.assign({},s?s.avail:{}),svcNote={};
 Object.keys(svc).forEach(dt=>{avail[dt]='B';svcNote[dt]=svc[dt]});
 Object.assign(avail,d.ov||{});
-P[id]={sheet:!!s,ord:s?s.ord:null,name:s?s.name:d.name,remarks:d.remarks!=null?d.remarks:(s?s.remarks:''),roles:d.roles||(s?(rolesOk?(RL[id]||[]):s.roles):[]),partner:d.partner||(s?s.partner:[]),avoid:d.avoid||[],max:d.max||3,nth:d.nth||[],avail,svcNote}})}
+P[id]={sheet:!!s,ord:s?s.ord:null,name:s?s.name:d.name,remarks:d.remarks!=null?d.remarks:(s?s.remarks:''),roles:normRoles(d.roles||(s?(rolesOk?(RL[id]||[]):s.roles):[])),partner:d.partner||(s?s.partner:[]),avoid:d.avoid||[],max:d.max||3,nth:d.nth||[],avail,svcNote}})}
 function patch(id,o){if(!canEdit)return;DB[id]=Object.assign({},DB[id],o);const c=clean(o);fs.collection('people').doc(id).set(c,{mergeFields:Object.keys(c)}).catch(fail);rebuild();draw()}
 
 /* ---------- rules ---------- */
@@ -439,7 +475,7 @@ for(const q of Object.keys(P))if(q!==pid&&on(d,q,-1)&&(P[q].avoid.includes(pid)|
 p.partner.forEach(q=>{if(P[q]&&!on(d,q,-1))s.push('Wants '+P[q].name.split(/\s+/)[0])});return{h,s}}
 function fillPlan(m,b2bOut,warnOut){
   const ds=suns(m),lo=add(m+'-01',-WIN_DAYS),hi=m+'-31',pids=Object.keys(P).sort();
-  const empty=[];ds.forEach(d=>SL.forEach((_,i)=>{if(!at(d,i))empty.push([d,i])}));
+  const empty=[];ds.forEach(d=>{if(isDayLocked(d))return;SL.forEach((_,i)=>{if(!at(d,i))empty.push([d,i])})});
   if(!empty.length)return{};
   const roles=[...new Set(SL)],rIdx={};roles.forEach((r,i)=>rIdx[r]=i);
   const slotR=SL.map(r=>rIdx[r]),p2i={};pids.forEach((q,i)=>p2i[q]=i);
@@ -717,7 +753,9 @@ function fillPlan(m,b2bOut,warnOut){
   return added;
 }
 function draft(){
-  if(!canEdit||LK[ym])return;
+  if(!canEdit||isMonthLocked(ym))return;
+  const ds=suns(ym);
+  if(ds.length&&ds.every(isDayLocked)){note='All Sundays in '+monLabel(ym)+' are locked. Unlock a Sunday to auto-fill.';draw();return}
   const b2b=new Set(),warn=new Map(),added=fillPlan(ym,b2b,warn);
   pushRoster(added);
   const bl=[...b2b].sort().map(k=>{const sp=k.split('|');return fmt(sp[0])+' '+CN[+sp[1]]+' '+dn(added[k])});
@@ -732,11 +770,15 @@ function draft(){
 
 /* ---------- views ---------- */
 function vRoster(){const ds=suns(ym);if(!ids().length)return'<div class="empty">'+'No people yet. An editor needs to press Sync Sheet to load the Google Sheet.'+'</div>';
-const lk=!!LK[ym];let n=0;ds.forEach(d=>SL.forEach((_,i)=>{if(!at(d,i))n++}));
-let h=`<div class="bar"><button data-a="draft"${lk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${lk?' disabled':''}>Clear month</button><span class="sub">${n} empty slot${n==1?'':'s'}</span><button class="g" data-a="lock" style="margin-left:auto" aria-pressed="${lk}" aria-label="${lk?'Unlock':'Lock'} Auto-fill, Clear month and slot edits" title="${lk?'Unlock':'Lock'} Auto-fill, Clear month and slot edits">${lk?'🔒':'🔓'}</button></div><div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
-for(const d of ds){h+=`<section><div class="sh"><h3>${fmt(d)}</h3><div style="display:flex;gap:6px;align-items:center"><button class="rf" data-a="lock" aria-pressed="${lk}" title="${lk?'Unlock':'Lock'} ${monLabel(ym)}" aria-label="${lk?'Unlock':'Lock'} ${monLabel(ym)}">${lk?'🔒':'🔓'}</button><button class="rf" data-a="refresh" data-d="${d}"${lk?' disabled':''} title="Refresh: replace people who can’t serve (never clears a name, never fills an empty slot)" aria-label="Refresh ${fmt(d)}">↻</button></div></div><table class="rt">`;
-SL.forEach((r,i)=>{const cur=at(d,i),x=cur&&P[cur]?iss(cur,d,i):{h:[],s:[]},k=d+'|'+i,hasCur=!!(cur&&P[cur]);
-const dd=`<div class="np"><button type="button" class="np-btn" data-a="rpick" data-k="${k}" aria-haspopup="listbox" aria-expanded="${rOpen===k}" aria-label="${esc(fmt(d)+' '+CN[i]+': '+(hasCur?P[cur].name:'empty'))}"${lk?' disabled':''}><span class="np-n${hasCur?'':' np-empty'}">${hasCur?esc(P[cur].name):'—'}</span><span class="np-car" aria-hidden="true">▾</span></button></div>`;
+const mlk=isMonthLocked(ym),allLk=ds.length>0&&ds.every(isDayLocked);
+let n=0,nOpen=0;ds.forEach(d=>{const dl=isDayLocked(d);SL.forEach((_,i)=>{if(!at(d,i)){n++;if(!dl)nOpen++}})});
+const emptyLbl=`${n} empty slot${n==1?'':'s'}${!mlk&&n>nOpen?` (${n-nOpen} locked)`:''}`;
+let h=`<div class="bar"><button data-a="draft"${mlk||allLk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${mlk||allLk?' disabled':''}>Clear month</button><span class="sub">${emptyLbl}</span><button class="g" data-a="lock" style="margin-left:auto" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(ym)}" title="${mlk?'Unlock':'Lock'} entire ${monLabel(ym)} (Auto-fill, Clear month, Refresh and slot edits)">${mlk?'🔒':'🔓'}</button></div><div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
+for(const d of ds){const dOwnLk=isDayOwnLocked(d),dLk=mlk||dOwnLk;
+const lkBtn=`<button class="rf" data-a="lockday" data-d="${d}"${mlk?' disabled':''} aria-pressed="${dLk}" title="${mlk?'Locked by month lock — unlock '+monLabel(ym)+' to change '+fmt(d):(dOwnLk?'Unlock ':'Lock ')+fmt(d)}" aria-label="${mlk?fmt(d)+' locked by month lock':(dOwnLk?'Unlock ':'Lock ')+fmt(d)}">${dLk?'🔒':'🔓'}</button>`;
+h+=`<section><div class="sh"><h3>${fmt(d)}${!mlk&&dOwnLk?' <span class="tag" style="color:var(--mu);border-color:var(--bd);margin-left:4px">Locked</span>':''}</h3><div style="display:flex;gap:6px;align-items:center">${lkBtn}<button class="rf" data-a="refresh" data-d="${d}"${dLk?' disabled':''} title="Refresh: replace people who can’t serve (never clears a name, never fills an empty slot)" aria-label="Refresh ${fmt(d)}">↻</button></div></div><table class="rt">`;
+DISPLAY_ORDER.forEach(i=>{const cur=at(d,i),x=cur&&P[cur]?iss(cur,d,i):{h:[],s:[]},k=d+'|'+i,hasCur=!!(cur&&P[cur]);
+const dd=`<div class="np"><button type="button" class="np-btn" data-a="rpick" data-k="${k}" aria-haspopup="listbox" aria-expanded="${rOpen===k}" aria-label="${esc(fmt(d)+' '+CN[i]+': '+(hasCur?P[cur].name:'empty'))}"${dLk?' disabled':''}><span class="np-n${hasCur?'':' np-empty'}">${hasCur?esc(P[cur].name):'—'}</span><span class="np-car" aria-hidden="true">▾</span></button></div>`;
 h+=`<tr><td>${CN[i]}</td><td>${dd}</td><td class="st">${hasCur&&P[cur].remarks?`<span class="mk">${esc(P[cur].remarks)}</span>`:''}${x.h.map(t=>`<span class="r">${esc(t)}</span>`).join('')}${x.s.map(t=>`<span class="w">${esc(t)}</span>`).join('')}${hasCur&&!x.h.length&&!x.s.length?'<span class="o">✔</span>':''}</td></tr>`});
 h+='</table></section>'}
 h+=`<section><h3>Services per person</h3><table><tr><th>Name</th><th>This month</th><th title="Services in the ${WIN_DAYS} days before this month plus this month (used by Auto-fill)">${WIN_DAYS}d + mo</th><th>${ym.slice(0,4)}</th></tr>`;
@@ -744,7 +786,7 @@ ids().forEach(q=>{h+=`<tr><td>${esc(P[q].name)}</td><td>${cnt(q,ym)} / ${P[q].ma
 function vAvail(){const ds=suns(ym);if(!ids().length)return'<div class="empty">No people yet.</div>';const L={Y:'Yes',N:'No',B:'Busy','':'·'};
 let h='<p class="n">Values come from the Sheet and Service tab (marked Busy / serving elsewhere). Tap a cell to change it (Yes → No → Busy → blank). Changed cells have a blue outline and stay in the app; the Sheet is never edited.</p><div class="sc"><table class="av"><tr><th>Name</th>'+ds.map(d=>`<th>${fmt(d)}</th>`).join('')+'</tr>';
 ids().forEach(q=>{const ov=(DB[q]||{}).ov||{},snMap=P[q].svcNote||{};h+=`<tr><td>${esc(P[q].name)}</td>`+ds.map(d=>{const v=P[q].avail[d]||'',sn=snMap[d]||'';return`<td><button class="c c${v}${d in ov?' ed':''}" data-a="av" data-p="${q}" data-d="${d}">${L[v]}</button>${v==='B'&&sn?`<div class="sn">${esc(sn)}</div>`:''}</td>`}).join('')+'</tr>'});return h+'</table></div>'}
-function vPeople(){return'<div class="bar"><button data-a="new">+ Add person</button></div><p class="n">Roles come from the role tabs in the Sheet (vocal_main, vocal_sub, piano, drum, bass, pa, ppt). Partners are guessed from Remarks. Fix anything here; your changes are kept.</p><div id="plist">'+peopleList()+'</div>'}
+function vPeople(){return'<div class="bar"><button data-a="new">+ Add person</button></div><p class="n">Roles come from the role tabs in the Sheet (vocal_main, vocal_sub, piano, drum, bass, ag/eg, pa, ppt). Partners are guessed from Remarks. Fix anything here; your changes are kept.</p><div id="plist">'+peopleList()+'</div>'}
 function peopleList(){const chk=(f,p,q)=>`<details${od===q+f?' open':''}><summary>${f==='partner'?'Prefers to serve with':'Never serves with'} (${p[f].length})</summary>${ids().filter(x=>x!==q).map(x=>`<label class="k"><input type="checkbox" data-a="pm" data-f="${f}" data-o="${x}" data-p="${q}"${p[f].includes(x)?' checked':''}> ${esc(P[x].name)}</label>`).join('')}</details>`;
 let h='';
 if(!ids().length)return h+'<div class="empty">No one yet.</div>';
@@ -770,10 +812,16 @@ function monthEdited(m,a){const live=liveMonth(m);return suns(m).some(d=>SL.some
 function mview(m,ch){const sel=pvVer[m]||'latest',vl=verList(m),nums=vNums(m),last=nums[nums.length-1];
 if(sel!=='latest'&&vl[sel]){const p=nums.filter(x=>x<+sel).pop();return{src:vl[sel].a,at:vl[sel].at||0,baseA:ch&&p?vl[p].a:null,sel:+sel,cmp:p||0}}
 return{src:liveMonth(m),at:RU[m]||0,baseA:ch&&last?vl[last].a:null,sel:'latest',cmp:last||0}}
-function hasAgEg(mons,V){return mons.some(m=>suns(m).some(d=>!!(V[m]&&V[m].src[d+'|8'])))}
+function previewCols(mons,V){
+  const hasSlot=idx=>mons.some(m=>suns(m).some(d=>!!(V[m]&&V[m].src[d+'|'+idx])));
+  const showAg=hasSlot(AG_IDX),showEg=hasSlot(EG_IDX);
+  return DISPLAY_ORDER.filter(i=>(i!==AG_IDX||showAg)&&(i!==EG_IDX||showEg));
+}
 function previewTable(mons,ch){const V={};mons.forEach(m=>V[m]=mview(m,ch));const upd=Math.max(0,...mons.map(m=>V[m].at))||Date.now();
-const showAg=hasAgEg(mons,V),cols=showAg?SL.map((_,i)=>i):SL.slice(0,8).map((_,i)=>i),totW=110+cols.length*140;
-let h='<table class="pvt"><colgroup><col style="width:'+(110/totW*100)+'%">'+cols.map(()=>'<col style="width:'+(140/totW*100)+'%">').join('')+'</colgroup><tr><th>日期</th><th>领唱</th><th colspan="2">助唱</th><th>司琴</th><th>贝斯</th><th>鼓手</th><th>音响</th><th>PPT</th>'+(showAg?'<th>吉他/电吉他</th>':'')+'</tr>';
+const cols=previewCols(mons,V),totW=110+cols.length*140;
+let th='<th>日期</th>';
+cols.forEach((ci,idx)=>{if(ci===1&&cols[idx+1]===2)th+='<th colspan="2">助唱</th>';else if(ci===2&&cols[idx-1]===1)return;else th+='<th>'+CN[ci]+'</th>'});
+let h='<table class="pvt"><colgroup><col style="width:'+(110/totW*100)+'%">'+cols.map(()=>'<col style="width:'+(140/totW*100)+'%">').join('')+'</colgroup><tr>'+th+'</tr>';
 mons.forEach(m=>{const v=V[m];h+='<tr><td class="bn" colspan="'+(cols.length+1)+'">'+monLabel(m)+'</td></tr>';
 suns(m).forEach(d=>{h+='<tr><td>'+(+d.slice(8))+'-'+MN[+d.slice(5,7)-1]+'</td>'+cols.map(i=>{const q=v.src[d+'|'+i],c=v.baseA&&isChanged(v.baseA,v.src,d,i);return'<td'+(c?' class="hl"':'')+'>'+(q&&P[q]?esc(P[q].name.split(/\s+/)[0]):'')+'</td>'}).join('')+'</tr>'})});
 return h+'</table><div class="pvf"><span class="hlt">'+(ch?'Highlighted = Recent update':'')+'</span><span>Updated at: '+fmtU(upd)+'</span></div>'}
@@ -801,22 +849,26 @@ function draw(){
   const pickIsSvc=isServiceTab(pickTab);
   const pickHint=pickIsSvc?(svTab?'Last synced Service tab: '+esc(svTab)+'. ':'')+'Marks people serving in 主席 / 迎宾 / 招待 as Busy (Serving elsewhere) without changing Yes/No answers or roles.':(lastTab?'Last synced tab: '+esc(lastTab)+'. ':'')+'Role tabs read automatically: '+esc(sheetRoleTabs.join(', ')||'none found')+'.'+(missingRoles.length?' Missing: '+esc(missingRoles.join(', '))+'.':'')+(svTab?' Service tab synced: '+esc(svTab)+'.':'');
   const picker=canEdit&&pickOpen?`<section><h3>Sync from Google Sheet</h3><div class="bar" style="margin:6px 0"><select id="stab" data-a="stab" aria-label="Google Sheet tab">${sheetTabs.map(p=>`<option value="${esc(p.title)}"${p.title===pickTab?' selected':''}>${esc(p.title)} (tab #${p.index+1}${p.isSvc?' · serving elsewhere':''}${p.hidden?', hidden':''})</option>`).join('')}</select><button data-a="syncgo"${syncBusy||!pickTab?' disabled':''}>${syncBusy?'Syncing…':'Sync this tab'}</button><button class="g" data-a="synccancel"${syncBusy?' disabled':''}>Cancel</button></div><p class="n" style="margin:0">${pickHint}</p>${syncErr?`<p class="n" style="color:var(--rd);margin:6px 0 0">${esc(syncErr)}</p>`:''}</section>`:'';
-  const clrModal=clearConfirm?`<div class="mdl-bg" data-a="clearcancel"><div class="mdl" role="dialog" aria-modal="true" aria-labelledby="clr-title"><h3 id="clr-title">Clear ${monLabel(ym)}?</h3><p>This will remove every assigned name in <b>${monLabel(ym)}</b>. This cannot be undone.</p><div class="mdl-btns"><button type="button" data-a="clearcancel">Cancel</button><button type="button" class="danger" data-a="clearok">Confirm Clear</button></div></div></div>`:'';
+  const lkKept=clearConfirm?suns(ym).filter(isDayOwnLocked):[];
+  const clrMsg=lkKept.length?`This will remove every assigned name on unlocked Sundays in <b>${monLabel(ym)}</b>. Locked Sunday(s) (${lkKept.map(d=>esc(fmt(d))).join(', ')}) will be kept. This cannot be undone.`:`This will remove every assigned name in <b>${monLabel(ym)}</b>. This cannot be undone.`;
+  const clrModal=clearConfirm?`<div class="mdl-bg" data-a="clearcancel"><div class="mdl" role="dialog" aria-modal="true" aria-labelledby="clr-title"><h3 id="clr-title">${lkKept.length?'Clear unlocked Sundays in ':'Clear '}${monLabel(ym)}?</h3><p>${clrMsg}</p><div class="mdl-btns"><button type="button" data-a="clearcancel">Cancel</button><button type="button" class="danger" data-a="clearok">Confirm Clear</button></div></div></div>`:'';
   $('#app').innerHTML=bn+`<div class="bar"><span class="sub" style="margin:0">${esc(user.email)} · ${canEdit?'Editor':'View only'} · ${esc(st)}</span>${canEdit?`<button class="g" data-a="sync"${syncBusy?' disabled':''}>${syncBusy&&!pickOpen?'Loading tabs…':'Sync Sheet'}</button><button class="g" data-a="backup"${bakBusy?' disabled':''} title="Download a full JSON backup of Firestore data">${bakBusy?'Backing up…':'Backup JSON'}</button>`:''}<button class="g" data-a="logout">Sign out</button></div>`+picker+`<nav>${T.map(t=>`<button data-a="tab" data-t="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('')}${tab==='roster'||tab==='avail'?`<select data-a="month" style="margin-left:auto">${mo}</select>`:''}</nav>`+body+clrModal;
   if(keep){const el=document.getElementById('psearch');if(el){el.focus();try{el.setSelectionRange(keep[0],keep[1])}catch(e){}}}syncRosterMenu()}
 
 /* ---------- PDF (canvas → JPEG → PDF, so Chinese names render) ---------- */
 function sheetCanvas(mons,ch){
   const V={};mons.forEach(m=>V[m]=mview(m,ch));
-  const showAg=hasAgEg(mons,V),cols=showAg?SL.map((_,i)=>i):SL.slice(0,8).map((_,i)=>i);
+  const cols=previewCols(mons,V);
   const cw=[110,...cols.map(()=>140)],W=cw.reduce((a,b)=>a+b,0),HH=48,RH=48,FH=46,xs=[0];cw.forEach(w=>xs.push(xs[xs.length-1]+w));
   const rows=[];mons.forEach(m=>{rows.push({b:monLabel(m)});suns(m).forEach(d=>rows.push({d,m}))});
   const H=HH+rows.length*RH,S=2,cv=document.createElement('canvas');cv.width=W*S;cv.height=(H+FH+4)*S;const c=cv.getContext('2d');c.scale(S,S);
   c.fillStyle='#fff';c.fillRect(0,0,W,H+FH+4);c.translate(0,2);c.strokeStyle='#000';c.lineWidth=1.2;c.textAlign='center';c.textBaseline='middle';
   const F='"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC","Heiti SC",sans-serif',ln=(x1,y1,x2,y2)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()};
   c.fillStyle='#d9d9d9';c.fillRect(0,0,W,HH);c.fillStyle='#000';c.font='bold 22px '+F;
-  const hd=['日期','领唱','助唱',null,'司琴','贝斯','鼓手','音响','PPT'];if(showAg)hd.push('吉他/电吉他');hd.forEach((t,i)=>{if(!t)return;const x2=t==='助唱'?xs[i+2]:xs[i+1];c.fillText(t,(xs[i]+x2)/2,HH/2)});
-  xs.forEach((x,i)=>{if(i!==3)ln(x,0,x,HH)});ln(0,HH,W,HH);ln(0,0,W,0);
+  c.fillText('日期',(xs[0]+xs[1])/2,HH/2);
+  let skipHdrX=-1;
+  cols.forEach((ci,idx)=>{const x1=xs[idx+1];if(ci===1&&cols[idx+1]===2){c.fillText('助唱',(x1+xs[idx+3])/2,HH/2);skipHdrX=idx+2}else if(ci===2&&cols[idx-1]===1)return;else c.fillText(CN[ci],(x1+xs[idx+2])/2,HH/2)});
+  xs.forEach((x,i)=>{if(i!==skipHdrX)ln(x,0,x,HH)});ln(0,HH,W,HH);ln(0,0,W,0);
   let y=HH;c.font='22px '+F;
   rows.forEach(r=>{if(r.b){c.fillStyle='#d9d9d9';c.fillRect(0,y,W,RH);c.fillStyle='#000';c.fillText(r.b,W/2,y+RH/2);ln(0,y,0,y+RH);ln(W,y,W,y+RH)}
   else{c.fillStyle='#000';c.fillText(+r.d.slice(8)+'-'+MN[+r.d.slice(5,7)-1],cw[0]/2,y+RH/2);
@@ -895,7 +947,7 @@ function openRosterMenu(k){
   const b=document.querySelector('.np-btn[data-k="'+k+'"]');
   if(!b||b.disabled||!canEdit)return;
   const sp=k.split('|'),d=sp[0],i=+sp[1];
-  if(LK[d.slice(0,7)])return;
+  if(isDayLocked(d))return;
   const cur=at(d,i)||'';
   rOpen=k;b.setAttribute('aria-expanded','true');
   const m=document.createElement('div');
@@ -912,7 +964,7 @@ function openRosterMenu(k){
 }
 function syncRosterMenu(){
   const m=document.getElementById('npmenu');if(!rOpen)return;
-  if(tab!=='roster'||!canEdit||!user||denied||LK[rOpen.slice(0,7)]){closeRosterMenu(false);return}
+  if(tab!=='roster'||!canEdit||!user||denied||isDayLocked(rOpen.slice(0,10))){closeRosterMenu(false);return}
   const b=document.querySelector('.np-btn[data-k="'+rOpen+'"]');
   if(!b||b.disabled){closeRosterMenu(false);return}
   if(!m)return;
@@ -927,7 +979,7 @@ document.addEventListener('click',async e=>{
 const bg=e.target.closest('.mdl-bg');
 if(bg&&e.target===bg){clearConfirm=false;draw();return}
 const opt=e.target.closest('#npmenu .np-opt');
-if(opt){const m=document.getElementById('npmenu'),k=m&&m.dataset.k;if(!k)return;const sp=k.split('|'),o=R[k]||'',nv=opt.dataset.np||'';closeRosterMenu(false);if(LK[sp[0].slice(0,7)]){draw();return}if(nv!==o){slot(k,nv);log('Roster',`Updated ${ord(+sp[0].slice(8))} ${CN[sp[1]]} - '${o&&P[o]?P[o].name:'empty'}' to '${nv&&P[nv]?P[nv].name:'empty'}' (${monLabel(sp[0].slice(0,7))})`)}const nb=document.querySelector('.np-btn[data-k="'+k+'"]');if(nb&&!nb.disabled)nb.focus({preventScroll:true});return}
+if(opt){const m=document.getElementById('npmenu'),k=m&&m.dataset.k;if(!k)return;const sp=k.split('|'),o=R[k]||'',nv=opt.dataset.np||'';closeRosterMenu(false);if(isDayLocked(sp[0])){draw();return}if(nv!==o){slot(k,nv);log('Roster',`Updated ${ord(+sp[0].slice(8))} ${CN[sp[1]]} - '${o&&P[o]?P[o].name:'empty'}' to '${nv&&P[nv]?P[nv].name:'empty'}' (${monLabel(sp[0].slice(0,7))})`)}const nb=document.querySelector('.np-btn[data-k="'+k+'"]');if(nb&&!nb.disabled)nb.focus({preventScroll:true});return}
 if(ddOpen&&!e.target.closest('.dd')){ddOpen=false;draw()}
 const b=e.target.closest('button[data-a]');
 if(rOpen&&!e.target.closest('#npmenu')&&!(b&&b.dataset.a==='rpick'&&b.dataset.k===rOpen))closeRosterMenu(false);
@@ -936,12 +988,13 @@ if(a==='rpick'){const k=b.dataset.k;if(rOpen===k)closeRosterMenu(true);else open
 if(a==='login')login();else if(a==='logout'){closeRosterMenu(false);auth.signOut()}
 else if(a==='tab'){closeRosterMenu(false);tab=b.dataset.t;note='';if(tab==='preview')pvVer={};draw()}
 else if(a==='lock'){closeRosterMenu(false);toggleLock()}
+else if(a==='lockday'){closeRosterMenu(false);toggleDayLock(b.dataset.d)}
 else if(a==='refresh'){closeRosterMenu(false);refreshDay(b.dataset.d)}
 else if(a==='dd'){ddOpen=!ddOpen;draw()}
 else if(a==='exp')doExport(b.dataset.k);
 else if(a==='logday'){const d=b.dataset.d;logOpen.has(d)?logOpen.delete(d):logOpen.add(d);draw()}
 else if(a==='draft'){closeRosterMenu(false);draft()}
-else if(a==='clear'){closeRosterMenu(false);if(!canEdit||LK[ym])return;clearConfirm=true;draw()}
+else if(a==='clear'){closeRosterMenu(false);if(!canEdit||isMonthLocked(ym)||suns(ym).every(isDayLocked))return;clearConfirm=true;draw()}
 else if(a==='clearcancel'){clearConfirm=false;draw()}
 else if(a==='clearok'){clearConfirm=false;clearMonth()}
 else if(a==='sync'){tok&&Date.now()<tokExp?syncNow():signIn()}
@@ -954,7 +1007,7 @@ else if(a==='del'){const q=b.dataset.p;if(arm!==q){arm=q;draw();return}arm='';co
 document.addEventListener('change',e=>{const t=e.target,a=t.dataset.a;if(!a)return;const id=t.dataset.p;
 if(a==='month'){closeRosterMenu(false);ym=t.value;draw()}
 else if(a==='stab'){pickTab=t.value;draw()}
-else if(a==='set'){const k=t.dataset.k,sp=k.split('|'),o=R[k],nv=t.value;if(LK[sp[0].slice(0,7)]){draw();return}slot(k,nv);log('Roster',`Updated ${ord(+sp[0].slice(8))} ${CN[sp[1]]} - '${o&&P[o]?P[o].name:'empty'}' to '${nv&&P[nv]?P[nv].name:'empty'}' (${monLabel(sp[0].slice(0,7))})`)}
+else if(a==='set'){const k=t.dataset.k,sp=k.split('|'),o=R[k],nv=t.value;if(isDayLocked(sp[0])){draw();return}slot(k,nv);log('Roster',`Updated ${ord(+sp[0].slice(8))} ${CN[sp[1]]} - '${o&&P[o]?P[o].name:'empty'}' to '${nv&&P[nv]?P[nv].name:'empty'}' (${monLabel(sp[0].slice(0,7))})`)}
 else if(a==='pvm'){const st=new Set(pvList());t.checked?st.add(t.dataset.m):st.delete(t.dataset.m);pvSel=[...st].sort();draw()}
 else if(a==='pvv'){pvVer[t.dataset.m]=t.value;draw()}
 else if(a==='chg'){showCh=t.checked;draw()}
@@ -985,13 +1038,13 @@ document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a
 
 /* ---------- Assistant (editors only) ---------- */
 /* Real names never leave the browser: people are sent to the AI as random codes (P01, P02, ...). */
-const SLN=['Lead','Backup1','Backup2','Piano','Bass','Drum','PA','PPT','ag_eg'],SLX={Lead:0,Backup1:1,Backup2:2,Piano:3,Bass:4,Drum:5,PA:6,PPT:7,ag_eg:8};
+const SLN=['Lead','Backup1','Backup2','Piano','Bass','Drum','PA','PPT','AG','EG'],SLX={Lead:0,Backup1:1,Backup2:2,Piano:3,Bass:4,Drum:5,PA:6,PPT:7,AG:8,EG:9};
 /* Firebase AI Logic requires App Check. Paste your reCAPTCHA Enterprise site key here (see README). */
 let APPCHECK_KEY='6LcUxAIuAAAAADMHvO1rMlKHQTjBuoAnfmh_5NIy';
 const SDK='https://www.gstatic.com/firebasejs/12.19.0/';
 /* Reasoning questions use the stronger Flash model. Turning an explicit request into changes uses the cheaper Flash-Lite. None of these need billing (Firebase docs, Oct 2026). */
 const MODELS_ASK=['gemini-3.8-flash','gemini-3.5-flash','gemini-3.5-flash-lite'],MODELS_ACT=['gemini-3.5-flash-lite','gemini-3.5-flash'];
-const SYS_ASK='You analyse a church worship-team roster. People are codes (P01...); use codes only. Use only the data given and say when something is missing. Rules: max 3 services per person per month unless "max" is shown; nobody serves two Sundays in a row; only listed roles; only when available. Availability string = one character per Sunday in order (Y yes, N no, B busy elsewhere, - unknown). Rotation = spread each role over different eligible people; avoid repeating one person in a role when others can serve. App features you may mention: Auto-fill (fills empty slots only), Refresh on a Sunday (swaps out people who cannot serve), Lock, Availability tab, People tab. Answer exactly what is asked: think step by step, give findings, then a recommendation (say if Auto-fill is enough). Never change anything or output function calls; at most one short closing line offering to prepare changes. Plain text only, no markdown or asterisks; use "-" bullets. Same language as the user, max 200 words.';
+const SYS_ASK='You analyse a church worship-team roster. People are codes (P01...); use codes only. Use only the data given and say when something is missing. Rules: max 3 services per person per month unless "max" is shown; nobody serves two Sundays in a row; only listed roles; only when available. Availability string = one character per Sunday in order (Y yes, N no, B busy elsewhere, - unknown). Rotation = spread each role over different eligible people; avoid repeating one person in a role when others can serve. App features you may mention: Auto-fill (fills empty slots on unlocked Sundays only), Refresh on a Sunday (swaps out people who cannot serve), Lock (entire month or a single Sunday), Availability tab, People tab. Answer exactly what is asked: think step by step, give findings, then a recommendation (say if Auto-fill is enough). Never change anything or output function calls; at most one short closing line offering to prepare changes. Plain text only, no markdown or asterisks; use "-" bullets. Same language as the user, max 200 words.';
 const SYS_ACT='You turn explicit requests into function calls for a church worship roster. People are codes (P01...). Backup1 and Backup2 are the 1st and 2nd Backup slots. Do only what was asked; "apply" means the suggestions in your previous reply. If the request is unclear or not a change, reply in one short sentence instead. Plain text, no markdown. Same language as the user.';
 const CH={open:false,msgs:[],hist:[],pending:null,busy:false,last:0,offer:false,root:null,fab:null};
 let AL={code:{},id:{}},aiImpl=null;
@@ -1005,10 +1058,10 @@ v.forEach(x=>{if(x.length<2)return;const k=x.toLowerCase();(who[k]=who[k]||new S
 pairs.sort((a,b)=>b[0].length-a[0].length);let t=String(text);
 pairs.forEach(([x,q])=>{const rep=who[x.toLowerCase()].size>1?'[?]':AL.code[q];t=t.replace(/^[\x00-\x7f]+$/.test(x)?new RegExp('\\b'+escRe(x)+'\\b','gi'):new RegExp(escRe(x),'g'),rep)});return t}
 const unscrub=t=>String(t).replace(/\bP\d{2,3}\b/g,c=>AL.id[c]&&P[AL.id[c]]?P[AL.id[c]].name:c);
-const codeOf=x=>AL.code[x]||'?',ROLE_NAMES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','ag_eg'];
+const codeOf=x=>AL.code[x]||'?',ROLE_NAMES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'];
 function roleTally(m){const lo=add(m+'-01',-WIN_DAYS),hi=m+'-31',t={};ids().forEach(x=>{t[x]={}});Object.keys(R).forEach(k=>{const d=k.slice(0,10);if(d<lo||d>hi||!t[R[k]])return;const r=SL[+k.split('|')[1]];t[R[k]][r]=(t[R[k]][r]||0)+1});return t}
 function simulateFill(m){const saved=Object.assign({},R),empty=[],b2b=new Set();
-suns(m).forEach(d=>SL.forEach((_,i)=>{if(!at(d,i))empty.push([d,i])}));
+suns(m).forEach(d=>{if(isDayLocked(d))return;SL.forEach((_,i)=>{if(!at(d,i))empty.push([d,i])})});
 fillPlan(m,b2b);const after=Object.assign({},R),left=[],added=[];
 empty.forEach(([d,i])=>{const key=d+'|'+i;if(after[key]){added.push(d.slice(5)+' '+SLN[i]+'='+codeOf(after[key])+(b2b.has(key)?' (b2b)':''));return}
 const pool=ids().filter(x=>P[x].roles.includes(SL[i]));let why;
@@ -1021,7 +1074,9 @@ left.push(d.slice(5)+' '+SLN[i]+': '+why)});
 R=saved;return{total:empty.length,filled:empty.length-left.length,added,left}}
 function buildContext(m,q,deep){aliasEnsure();const ds=suns(m),c=codeOf,
 withRem=/remark|note|备注|備註|request|要求|一起|together|partner|why|为什么|為什麼/i.test(q);
-const L=['Today '+fmtDay(Date.now()).slice(5).replace('/','-')+'. Month '+m+(LK[m]?' LOCKED (Auto-fill, Clear and slot edits are off until unlocked)':'')+'. Sundays: '+ds.map(d=>d.slice(5)).join(' ')+'.'];
+const lkDays=ds.filter(isDayOwnLocked);
+const lkNote=isMonthLocked(m)?' LOCKED (month lock: Auto-fill, Clear, Refresh and slot edits are off until unlocked)':(lkDays.length?' (locked Sundays: '+lkDays.map(d=>d.slice(5)).join(', ')+' — Auto-fill, Clear, Refresh and slot edits skip them)':'');
+const L=['Today '+fmtDay(Date.now()).slice(5).replace('/','-')+'. Month '+m+lkNote+'. Sundays: '+ds.map(d=>d.slice(5)).join(' ')+'.'];
 /* only people who matter for this month: they have a role and (are assigned, or are available / unknown on some Sunday) */
 const assigned=new Set();ds.forEach(d=>SL.forEach((_,i)=>{const x=at(d,i);if(x)assigned.add(x)}));
 const rel=new Set(ids().filter(x=>P[x].roles.length&&(assigned.has(x)||ds.some(d=>P[x].avail[d]!=='N'&&P[x].avail[d]!=='B'))));
@@ -1034,7 +1089,7 @@ if(p.max!==3)t.push('max'+p.max);if(p.partner.length)t.push('with:'+p.partner.ma
 t.push(ds.map(d=>({Y:'Y',N:'N',B:'B'}[p.avail[d]]||'-')).join(''));
 const h=Object.keys(tally[x]).map(r=>r+tally[x][r]).join(' ');if(h)t.push('hist '+h);
 if(withRem&&p.remarks)t.push('note: '+scrub(p.remarks).slice(0,80));L.push(t.join(' | '))});
-L.push('Roster:');ds.forEach(d=>L.push(d.slice(5)+' '+SL.map((_,i)=>{const x=at(d,i);return SLN[i]+'='+(x&&AL.code[x]?AL.code[x]:'-')}).join(' ')));
+L.push('Roster:');ds.forEach(d=>L.push(d.slice(5)+(isDayLocked(d)?' [LOCKED]':'')+' '+DISPLAY_ORDER.map(i=>{const x=at(d,i);return SLN[i]+'='+(x&&AL.code[x]?AL.code[x]:'-')}).join(' ')));
 if(!deep)return L.join('\n');
 const pr=[];ds.forEach(d=>SL.forEach((_,i)=>{const x=at(d,i);if(x&&P[x]){const h=iss(x,d,i).h;if(h.length)pr.push(d.slice(5)+' '+SLN[i]+' '+c(x)+': '+scrub(h.join(', ')).toLowerCase())}}));
 if(pr.length){L.push('Rule problems now:');pr.forEach(x=>L.push(x))}
@@ -1053,20 +1108,26 @@ const chatLog=msg=>log('Chat',msg);
 function buildActions(calls){const items=[],errors=[];
 (calls||[]).forEach(cl=>{const a=cl.args||{},err=t=>errors.push(t);
 if(cl.name==='assign_slot'){const d=a.date,i=SLX[a.slot];if(!isSun(d)||i==null){err('Unclear date or slot.');return}
-if(LK[d.slice(0,7)]){err(monLabel(d.slice(0,7))+' is locked.');return}
+if(isDayLocked(d)){err((isMonthLocked(d.slice(0,7))?monLabel(d.slice(0,7)):fmt(d))+' is locked.');return}
 const none=/^none$/i.test(a.person||''),q=none?'':pidOf(a.person);if(!none&&!q){err('Unknown person.');return}
 const old=at(d,i)||'',warn=q?iss(q,d,i).h:[];
 items.push({text:fmt(d)+' '+CN[i]+': '+nmOf(old)+' → '+(q?nmOf(q):'(empty)'),warn,run:()=>{slot(d+'|'+i,q);chatLog("Updated "+ord(+d.slice(8))+' '+CN[i]+" - '"+(old?nmOf(old):'empty')+"' to '"+(q?nmOf(q):'empty')+"' ("+monLabel(d.slice(0,7))+')')}})}
 else if(cl.name==='set_availability'){const d=a.date,q=pidOf(a.person),nx={Yes:'Y',No:'N',Busy:'B',Blank:''}[a.value];if(!isSun(d)||!q||nx===undefined){err('Unclear person, date or value.');return}
 const cur=P[q].avail[d]||'';if(cur===nx){err(nmOf(q)+' is already '+LB[cur]+' on '+fmt(d)+'.');return}
 items.push({text:nmOf(q)+' '+fmt(d)+': '+LB[cur]+' → '+LB[nx],warn:[],run:()=>{const base=baseAvail(q,d),ov=Object.assign({},(DB[q]||{}).ov);nx===base?delete ov[d]:ov[d]=nx;patch(q,{ov});chatLog('Updated '+ord(+d.slice(8))+' '+nmOf(q)+" - '"+LB[cur]+"' to '"+LB[nx]+"' ("+monLabel(d.slice(0,7))+')')}})}
-else if(cl.name==='refresh_sunday'){const d=a.date;if(!isSun(d)){err('Unclear date.');return}if(LK[d.slice(0,7)]){err(monLabel(d.slice(0,7))+' is locked.');return}
+else if(cl.name==='refresh_sunday'){const d=a.date;if(!isSun(d)){err('Unclear date.');return}if(isDayLocked(d)){err((isMonthLocked(d.slice(0,7))?monLabel(d.slice(0,7)):fmt(d))+' is locked.');return}
 items.push({text:'Refresh '+fmt(d)+': replace people who can’t serve (no names cleared, no empty slots filled)',warn:[],run:()=>refreshDay(d)})}
-else if(cl.name==='auto_fill_month'||cl.name==='clear_month'){const m=a.month;if(!isMon(m)){err('Unclear month.');return}if(LK[m]){err(monLabel(m)+' is locked.');return}
-const clr=cl.name==='clear_month';items.push({text:(clr?'Clear every name in ':'Auto-fill empty slots in ')+monLabel(m),warn:clr?['This removes all names for the month']:[],run:()=>{const keep=ym;ym=m;clr?clearMonth():draft();ym=keep;draw()}})}
+else if(cl.name==='auto_fill_month'||cl.name==='clear_month'){const m=a.month;if(!isMon(m)){err('Unclear month.');return}if(isMonthLocked(m)){err(monLabel(m)+' is locked.');return}
+const dsM=suns(m),lkM=dsM.filter(isDayOwnLocked);if(dsM.length&&dsM.every(isDayLocked)){err('All Sundays in '+monLabel(m)+' are locked.');return}
+const clr=cl.name==='clear_month',skipTxt=lkM.length?' (keeps locked: '+lkM.map(fmt).join(', ')+')':'';
+items.push({text:(clr?'Clear unlocked names in ':'Auto-fill empty slots in ')+monLabel(m)+skipTxt,warn:clr?[lkM.length?'Removes all names on unlocked Sundays':'This removes all names for the month']:[],run:()=>{const keep=ym;ym=m;clr?clearMonth():draft();ym=keep;draw()}})}
 else if(cl.name==='set_lock'){const m=a.month,want=a.locked===true||a.locked==='true';if(!isMon(m)){err('Unclear month.');return}
-if(!!LK[m]===want){err(monLabel(m)+' is already '+(want?'locked':'unlocked')+'.');return}
-items.push({text:(want?'Lock ':'Unlock ')+monLabel(m),warn:[],run:()=>{const keep=ym;ym=m;toggleLock();ym=keep;draw()}})}
+if(isMonthLocked(m)===want){err(monLabel(m)+' is already '+(want?'locked':'unlocked')+'.');return}
+items.push({text:(want?'Lock ':'Unlock ')+monLabel(m),warn:[],run:()=>setMonthLock(m,want)})}
+else if(cl.name==='set_day_lock'){const d=a.date,want=a.locked===true||a.locked==='true';if(!isSun(d)){err('Unclear date.');return}
+if(isMonthLocked(d.slice(0,7))){err(monLabel(d.slice(0,7))+' is locked by the month lock. Unlock the month first.');return}
+if(isDayOwnLocked(d)===want){err(fmt(d)+' is already '+(want?'locked':'unlocked')+'.');return}
+items.push({text:(want?'Lock ':'Unlock ')+fmt(d),warn:[],run:()=>setDayLock(d,want)})}
 else err('Unknown action.')});
 return{items,errors}}
 function wantsAction(q){const t=String(q).trim();
@@ -1074,9 +1135,12 @@ if(/\b(should|whether|if i|what if|would it|is it (ok|good|better))\b|是否|要
 if(/^(please |pls |can you |could you |kindly )?(swap|assign|replace|put|move|set|change|update|clear|lock|unlock|refresh|auto[- ]?fill|fill|rotate)\b/i.test(t))return true;
 return /\b(apply|do it|go ahead|execute|confirm|prepare (the |these |those )?changes?|make (the |these |those )?changes?)\b|帮我(?!检查|查|看|分析|评估|比较|想|解释|算|判断|回答)|请(你 )?(帮我)?(改|换|排|填|清|锁|执行|应用)|换成|改成|排到|排成|填满|填好|清空|锁定|解锁|执行|套用|应用|照做|做吧|就这样|开始排/i.test(t)}
 function fixedCommand(q){const t=q.trim();let m;
-if(m=/^(refresh|刷新)\s*(\d{1,2})[\/\-.](\d{1,2})$/i.exec(t)){const a=+m[2],b=+m[3],day=b>12&&a<=12?b:a,mon=b>12&&a<=12?a:b;return[{name:'refresh_sunday',args:{date:ym.slice(0,4)+'-'+p2(mon)+'-'+p2(day)}}]}
-if(/^(lock|锁定|锁)/i.test(t))return[{name:'set_lock',args:{month:ym,locked:true}}];
-if(/(unlock|解锁)/i.test(t))return[{name:'set_lock',args:{month:ym,locked:false}}];
+const mkD=(x,y)=>{const a=+x,b=+y,day=b>12&&a<=12?b:a,mon=b>12&&a<=12?a:b;return ym.slice(0,4)+'-'+p2(mon)+'-'+p2(day)};
+if(m=/^(refresh|刷新)\s*(\d{1,2})[\/\-.](\d{1,2})$/i.exec(t))return[{name:'refresh_sunday',args:{date:mkD(m[2],m[3])}}];
+if(m=/^(unlock|解锁)\s*(\d{1,2})[\/\-.](\d{1,2})$/i.exec(t))return[{name:'set_day_lock',args:{date:mkD(m[2],m[3]),locked:false}}];
+if(m=/^(lock|锁定|锁)\s*(\d{1,2})[\/\-.](\d{1,2})$/i.exec(t))return[{name:'set_day_lock',args:{date:mkD(m[2],m[3]),locked:true}}];
+if(/^(lock|锁定|锁)(?:\s+(?:month|this month|本月))?$/i.test(t))return[{name:'set_lock',args:{month:ym,locked:true}}];
+if(/^(unlock|解锁)(?:\s+(?:month|this month|本月))?$/i.test(t))return[{name:'set_lock',args:{month:ym,locked:false}}];
 return null}
 function aiErr(e){const s=String((e&&(e.message||e.code))||e),d='\n(details: '+s.replace(/\s+/g,' ').slice(0,180)+')';
 if(/App ?Check/i.test(s))return(/^PASTE/.test(APPCHECK_KEY)?'Firebase AI Logic needs App Check and the App Check key is not set yet. Create a reCAPTCHA Enterprise key, register it in Firebase → App Check, and paste it into APPCHECK_KEY in index.html (steps are in the README).':'App Check rejected this website. Make sure the reCAPTCHA key lists this website’s domain and that this web app is registered in Firebase → App Check with the same key.')+d;
@@ -1096,7 +1160,7 @@ const tools=[{functionDeclarations:[
   {name:'refresh_sunday',description:'Replace people who cannot serve on a Sunday. Never clears names and never fills empty slots.',parameters:S.object({properties:{date:str('Sunday, YYYY-MM-DD')}})},
   {name:'auto_fill_month',description:'Auto-fill the empty slots of a month.',parameters:S.object({properties:{month:str('YYYY-MM')}})},
   {name:'clear_month',description:'Clear every name in a month.',parameters:S.object({properties:{month:str('YYYY-MM')}})},
-  {name:'set_lock',description:'Lock or unlock the roster of a month.',parameters:S.object({properties:{month:str('YYYY-MM'),locked:S.boolean()}})}]}];
+  {name:'set_lock',description:'Lock or unlock the roster of a month.',parameters:S.object({properties:{month:str('YYYY-MM'),locked:S.boolean()}})},{name:'set_day_lock',description:'Lock or unlock one specific Sunday on the roster.',parameters:S.object({properties:{date:str('Sunday, YYYY-MM-DD'),locked:S.boolean()}})}]}];
 const TL=M.ThinkingLevel,think=TL?{thinkingConfig:{thinkingLevel:TL.MEDIUM||TL.HIGH||TL.LOW}}:{};
 const build=(name,act,th)=>M.getGenerativeModel(ai,Object.assign({model:name,systemInstruction:act?SYS_ACT:SYS_ASK,generationConfig:Object.assign({maxOutputTokens:act?1024:12000},th?think:{})},act?{tools}:{}));
 aiImpl=(contents,act)=>withFallback(act?MODELS_ACT:MODELS_ASK,async name=>{
@@ -1132,9 +1196,9 @@ p.items.forEach(it=>{try{it.run();n++}catch(e){}});
 chatLog('Confirmed '+n+' action(s): '+p.items.map(i=>i.text).join('; ').slice(0,300));addMsg('a','Done. '+n+' change(s) applied.')}
 /* ---- quick buttons (no AI, nothing sent anywhere) ---- */
 function quick(kind){const ds=suns(ym),L=[];
-if(kind==='empty'){ds.forEach(d=>{const e=SL.map((_,i)=>i).filter(i=>!at(d,i)).map(i=>CN[i]);if(e.length)L.push(fmt(d)+': '+e.join(', '))});return L.length?'Empty slots in '+monLabel(ym)+':\n'+L.join('\n'):'No empty slots in '+monLabel(ym)+'.'}
+if(kind==='empty'){ds.forEach(d=>{const e=DISPLAY_ORDER.filter(i=>!at(d,i)).map(i=>CN[i]);if(e.length)L.push(fmt(d)+(isDayLocked(d)?' [locked]':'')+': '+e.join(', '))});return L.length?'Empty slots in '+monLabel(ym)+':\n'+L.join('\n'):'No empty slots in '+monLabel(ym)+'.'}
 if(kind==='count'){const r=ids().map(q=>[q,cnt(q,ym),cntWin(q,ym),cnt(q,ym.slice(0,4))]).filter(x=>x[1]||x[2]||x[3]).sort((a,b)=>b[1]-a[1]||b[2]-a[2]||b[3]-a[3]);return r.length?'Services (month / '+WIN_DAYS+'d / year):\n'+r.map(x=>nmOf(x[0])+': '+x[1]+' / '+x[2]+' / '+x[3]).join('\n'):'No services yet.'}
-ds.forEach(d=>SL.forEach((_,i)=>{const q=at(d,i);if(q&&P[q]){const h=iss(q,d,i).h;if(h.length)L.push(fmt(d)+' '+CN[i]+' '+nmOf(q)+': '+h.join(', '))}}));
+ds.forEach(d=>DISPLAY_ORDER.forEach(i=>{const q=at(d,i);if(q&&P[q]){const h=iss(q,d,i).h;if(h.length)L.push(fmt(d)+' '+CN[i]+' '+nmOf(q)+': '+h.join(', '))}}));
 return L.length?'Problems in '+monLabel(ym)+':\n'+L.join('\n'):'No problems found in '+monLabel(ym)+'.'}
 function chatClick(c){
   if(c==='close'){CH.open=false;chatVis()}
@@ -1147,7 +1211,7 @@ function chatClick(c){
   else if(c.indexOf('q-')===0){addMsg('a',quick(c.slice(2)))}}
 function fmtMsg(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|\n)[ \t]*[*-] /g,'$1• ').replace(/(^|[\s(])\*(\S[^*\n]*?)\*(?=[\s).,;:!?]|$)/g,'$1<i>$2</i>')}
 function renderChat(){const m=document.getElementById('cmsgs');if(!m)return;
-let h=CH.msgs.length?'':'<div class="sub">Ask me to check rotation, availability or conflicts. I explain my reasoning first and only prepare changes when you ask (for example “swap …” or “apply”). You always confirm before anything changes. Quick commands: “refresh 10/25”, “lock”, “unlock”.</div>';
+let h=CH.msgs.length?'':'<div class="sub">Ask me to check rotation, availability or conflicts. I explain my reasoning first and only prepare changes when you ask (for example “swap …” or “apply”). You always confirm before anything changes. Quick commands: “refresh 10/25”, “lock”, “unlock”, “lock 10/25”, “unlock 10/25”.</div>';
 CH.msgs.forEach(x=>{h+=x.r==='n'?'<div class="sub" style="margin:2px 4px">'+esc(x.t)+'</div>':'<div class="cm '+(x.r==='u'?'cu':'ca')+'">'+(x.r==='a'?fmtMsg(x.t):esc(x.t))+'</div>'});
 if(CH.pending){const p=CH.pending;h+='<div class="cm ca"><b>Confirm these changes?</b>'+p.items.map(it=>'<div>• '+esc(it.text)+it.warn.map(w=>' <span class="r">⚠ '+esc(w)+'</span>').join('')+'</div>').join('')+p.errors.map(e=>'<div class="sub">'+esc(e)+'</div>').join('')+'<div class="bar" style="margin:8px 0 0"><button data-c="ok">Confirm</button><button class="g" data-c="no">Cancel</button></div></div>'}
 if(CH.offer&&!CH.pending&&!CH.busy)h+='<div class="bar" style="margin:4px 0"><button data-c="prep">Prepare these changes</button><span class="sub">Only if you want me to act on the answer above.</span></div>';
@@ -1166,12 +1230,12 @@ function chatVis(){if(!CH.root)return;const ok=!!(user&&canEdit&&!denied);CH.fab
 /* ---------- start ---------- */
 chatInit();
 draw();
-auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};
+auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};LKD={};
 if(!u){closeRosterMenu(false);P={};R={};DB={};SH={};SD=[];TD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];sheetRoleMap={};missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';draw();return}
 const err=e=>{if(e&&e.code==='permission-denied')denied=true;else note='Connection problem. Reload the page.';draw()};
 unsub.push(fs.collection('config').doc('access').onSnapshot(()=>{canEdit=true;startLog();draw()},()=>{canEdit=false;draw()}));
 unsub.push(fs.collection('people').onSnapshot(q=>{denied=false;DB={};q.docs.forEach(d=>DB[d.id]=d.data());rebuild();draw()},err));
-unsub.push(fs.collection('roster').onSnapshot(q=>{R={};RU={};LK={};q.docs.forEach(d=>{const j=d.data();Object.assign(R,j.a||{});RU[d.id.slice(1)]=j.u||0;LK[d.id.slice(1)]=!!j.lk});draw()},err));
+unsub.push(fs.collection('roster').onSnapshot(q=>{R={};RU={};LK={};LKD={};q.docs.forEach(d=>{const j=d.data(),m=d.id.slice(1);Object.assign(R,j.a||{});RU[m]=j.u||0;LK[m]=!!j.lk;if(j.ld&&typeof j.ld==='object')Object.keys(j.ld).forEach(k=>{if(j.ld[k])LKD[k]=true})});draw()},err));
 unsub.push(fs.collection('baseline').onSnapshot(q=>{BL={};q.docs.forEach(d=>BL[d.id.slice(1)]=d.data());draw()},()=>{}));
 unsub.push(fs.collection('sheet').doc('latest').onSnapshot(d=>{if(d.exists){const j=d.data();SH=j.SH||{};SD=j.SD||[];TD=j.TD||[];SV=j.SV||{};svTab=j.svTab||'';svAt=j.svAt?new Date(j.svAt):null;RL=j.RL||{};rolesOk=!!j.rolesOk;lastTab=j.tab||'';syncAt=j.at?new Date(j.at):null;rebuild();draw()}},()=>{}));
 draw()});
