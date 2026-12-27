@@ -839,10 +839,10 @@ if(isAll){
   const dis=canEdit?'':' disabled';
   const rpvBtn=`<button data-a="rpv" class="${rosterPv?'on':''}" aria-pressed="${rosterPv}">${rosterPv?'Hide preview':'View preview'}</button>`;
   const lockFs=`<fieldset${dis} style="border:0;padding:0;margin:0;display:flex"><button class="g" data-a="lock" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(ym)}" title="${mlk?'Unlock entire '+monLabel(ym)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(ym)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></fieldset>`;
-  const rightBar=rosterPv?`<div style="margin-left:auto;display:flex;align-items:center">${lockFs}</div>`:`<div style="margin-left:auto;display:flex;gap:6px;align-items:center">${rpvBtn}${lockFs}</div>`;
+  const rightBar=`<div style="margin-left:auto;display:flex;gap:6px;align-items:center">${rpvBtn}${lockFs}</div>`;
   const bar=`<div class="bar"><fieldset${dis} style="border:0;padding:0;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0"><button data-a="draft"${mlk||allLk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${mlk||allLk?' disabled':''}>Clear month</button><span class="sub" style="margin:0">${emptyLbl}</span></fieldset>${rightBar}</div>`;
   const leg=`<div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
-  if(out){out.bar=bar;out.leg=leg;out.rpvBtn=rpvBtn}else h+=bar+leg;
+  if(out){out.bar=bar;out.leg=leg}else h+=bar+leg;
 }
 if(isAll){
 const vwBtns=`<div class="r-view" role="group" aria-label="All months layout"><button type="button" data-a="rview" data-v="grid" class="${rosterView==='grid'?'on':''}" aria-pressed="${rosterView==='grid'}" title="Grid view" aria-label="Grid view"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1"/><rect x="9" y="9" width="5.5" height="5.5" rx="1"/></svg></button><button type="button" data-a="rview" data-v="list" class="${rosterView==='list'?'on':''}" aria-pressed="${rosterView==='list'}" title="List view" aria-label="List view"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="2" rx="1"/><rect x="1.5" y="7" width="13" height="2" rx="1"/><rect x="1.5" y="11.5" width="13" height="2" rx="1"/></svg></button></div>`;
@@ -937,9 +937,11 @@ function draw(){
   const fsw=h=>`<fieldset${canEdit?'':' disabled'} style="border:0;padding:0;margin:0;min-width:0">${h}</fieldset>`;
   const mainEl=document.querySelector('main'),isRosterSplit=tab==='roster'&&!rosterAll&&rosterPv;
   if(mainEl)mainEl.classList.toggle('wide',!!(user&&!denied&&tab==='roster'&&((rosterAll&&rosterView==='grid')||isRosterSplit)));
+  const navRight=tab==='roster'||tab==='avail'?`<div style="margin-left:auto;display:flex;gap:6px;align-items:center"><select data-a="month">${mo}</select></div>`:'';
+  const navHtml=`<nav>${T.map(t=>`<button data-a="tab" data-t="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('')}${navRight}</nav>`;
   let body;
   if(tab==='roster'){
-    const rOut={bar:'',leg:'',rpvBtn:''};
+    const rOut={bar:'',leg:''};
     const rLeft=fsw(vRoster(ms,rOut));
     if(isRosterSplit){
       const pvSel=rosterPvSel===null?ms.slice():rosterPvSel.filter(m=>ms.includes(m));
@@ -948,9 +950,9 @@ function draw(){
       Object.keys(pvKeep).forEach(m=>{pvVer[m]=pvKeep[m]});
       const pvChks=ms.map(m=>`<label class="k" style="margin:0"><input type="checkbox" data-a="rpvm" data-m="${m}"${pvSel.includes(m)?' checked':''}> ${monLabel(m)}</label>`).join('');
       const pvChChk=`<label class="k" style="margin:0 0 0 auto"><input type="checkbox" data-a="rpvch"${rosterPvCh?' checked':''}> Show Changes</label>`;
-      body=`<div class="r-split">${rOut.bar}<div class="bar r-pv-top" style="justify-content:flex-end">${rOut.rpvBtn}</div>${rOut.leg}<div class="r-split-sp"></div><div class="r-left">${rLeft}</div><aside class="r-pv" aria-label="Roster preview"><div class="r-pv-h">${pvChks}${pvChChk}</div><div class="pvw">${pvHtml}</div></aside></div>`;
-    }else body=rOut.bar+rOut.leg+rLeft;
-  }else body=tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog();
+      body=`<div class="r-split">${navHtml}<div class="r-split-sp"></div>${rOut.bar}<div class="r-split-sp"></div>${rOut.leg}<div class="r-split-sp"></div><div class="r-left">${rLeft}</div><aside class="r-pv" aria-label="Roster preview"><div class="r-pv-h">${pvChks}${pvChChk}</div><div class="pvw">${pvHtml}</div></aside></div>`;
+    }else body=navHtml+rOut.bar+rOut.leg+rLeft;
+  }else body=navHtml+(tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog());
   const ae=document.activeElement,keep=ae&&ae.id==='psearch'?[ae.selectionStart,ae.selectionEnd]:null;
   const pickIsSvc=isServiceTab(pickTab);
   const pickHint=pickIsSvc?(svTab?'Last synced Service tab: '+esc(svTab)+'. ':'')+'Marks people serving in 主席 / 迎宾 / 招待 as Busy (Serving elsewhere) without changing Yes/No answers or roles.':(lastTab?'Last synced tab: '+esc(lastTab)+'. ':'')+'Role tabs read automatically: '+esc(sheetRoleTabs.join(', ')||'none found')+'.'+(missingRoles.length?' Missing: '+esc(missingRoles.join(', '))+'.':'')+(svTab?' Service tab synced: '+esc(svTab)+'.':'');
@@ -958,8 +960,7 @@ function draw(){
   const lkKept=clearConfirm?suns(ym).filter(isDayOwnLocked):[];
   const clrMsg=lkKept.length?`This will remove every assigned name on unlocked Sundays in <b>${monLabel(ym)}</b>. Locked Sunday(s) (${lkKept.map(d=>esc(fmt(d))).join(', ')}) will be kept. This cannot be undone.`:`This will remove every assigned name in <b>${monLabel(ym)}</b>. This cannot be undone.`;
   const clrModal=clearConfirm?`<div class="mdl-bg" data-a="clearcancel"><div class="mdl" role="dialog" aria-modal="true" aria-labelledby="clr-title"><h3 id="clr-title">${lkKept.length?'Clear unlocked Sundays in ':'Clear '}${monLabel(ym)}?</h3><p>${clrMsg}</p><div class="mdl-btns"><button type="button" data-a="clearcancel">Cancel</button><button type="button" class="danger" data-a="clearok">Confirm Clear</button></div></div></div>`:'';
-  const navRight=tab==='roster'||tab==='avail'?`<div style="margin-left:auto;display:flex;gap:6px;align-items:center"><select data-a="month">${mo}</select></div>`:'';
-  $('#app').innerHTML=bn+`<div class="bar"><span class="sub" style="margin:0">${esc(user.email)} · ${canEdit?'Editor':'View only'} · ${esc(st)}</span>${canEdit?`<button class="g" data-a="sync"${syncBusy?' disabled':''}>${syncBusy&&!pickOpen?'Loading tabs…':'Sync Sheet'}</button><button class="g" data-a="backup"${bakBusy?' disabled':''} title="Download a full JSON backup of Firestore data">${bakBusy?'Backing up…':'Backup JSON'}</button>`:''}<button class="g" data-a="logout">Sign out</button></div>`+picker+`<nav>${T.map(t=>`<button data-a="tab" data-t="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('')}${navRight}</nav>`+body+clrModal;
+  $('#app').innerHTML=bn+`<div class="bar"><span class="sub" style="margin:0">${esc(user.email)} · ${canEdit?'Editor':'View only'} · ${esc(st)}</span>${canEdit?`<button class="g" data-a="sync"${syncBusy?' disabled':''}>${syncBusy&&!pickOpen?'Loading tabs…':'Sync Sheet'}</button><button class="g" data-a="backup"${bakBusy?' disabled':''} title="Download a full JSON backup of Firestore data">${bakBusy?'Backing up…':'Backup JSON'}</button>`:''}<button class="g" data-a="logout">Sign out</button></div>`+picker+body+clrModal;
   if(keep){const el=document.getElementById('psearch');if(el){el.focus();try{el.setSelectionRange(keep[0],keep[1])}catch(e){}}}syncRosterMenu()}
 
 /* ---------- PDF (canvas → JPEG → PDF, so Chinese names render) ---------- */
