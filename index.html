@@ -13,7 +13,7 @@ body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-app
 main{max-width:1000px;margin:0 auto;padding:16px}main.wide{max-width:1720px}h1{font-size:20px;margin:0 0 12px}h3{margin:0 0 8px;font-size:15px}
 nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 nav button,.bar button{border:1px solid var(--bd);background:var(--sf);color:var(--tx);padding:7px 12px;border-radius:8px;font:inherit;cursor:pointer}
-nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}button.g{color:var(--mu)}
+nav button.on,.bar button.on{background:var(--ac);color:#fff;border-color:var(--ac)}button.g{color:var(--mu)}
 select,input{font:inherit;background:var(--sf);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:5px 7px;max-width:100%}
 .bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
 section,.sc{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}.sc{overflow-x:auto}
@@ -825,7 +825,7 @@ function draft(){
 }
 
 /* ---------- views ---------- */
-function vRoster(ms){if(!ids().length)return'<div class="empty">'+'No people yet. An editor needs to press Sync Sheet to load the Google Sheet.'+'</div>';
+function vRoster(ms,out){if(!ids().length)return'<div class="empty">'+'No people yet. An editor needs to press Sync Sheet to load the Google Sheet.'+'</div>';
 const showMs=(rosterAll&&ms&&ms.length)?ms:[ym],isAll=rosterAll&&ms&&ms.length>0;
 let n=0,lkDaysTotal=0,allLk=true;
 showMs.forEach(m=>{const ds=suns(m),mlk=isMonthLocked(m);if(!mlk&&ds.some(d=>!isDayLocked(d)))allLk=false;ds.forEach(d=>{if(!mlk&&isDayOwnLocked(d))lkDaysTotal++;SL.forEach((_,i)=>{if(!at(d,i))n++})})});
@@ -836,11 +836,17 @@ if(isAll){
   h+=`<div class="bar"><button data-a="draft"${allLk?' disabled':''}>Auto-fill empty slots</button><span class="sub">${emptyLbl}</span></div>`;
 }else{
   const mlk=isMonthLocked(ym);
-  h+=`<div class="bar"><button data-a="draft"${mlk||allLk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${mlk||allLk?' disabled':''}>Clear month</button><span class="sub">${emptyLbl}</span><button class="g" data-a="lock" style="margin-left:auto" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(ym)}" title="${mlk?'Unlock entire '+monLabel(ym)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(ym)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></div>`;
+  const dis=canEdit?'':' disabled';
+  const rpvBtn=`<button data-a="rpv" class="${rosterPv?'on':''}" aria-pressed="${rosterPv}">${rosterPv?'Hide preview':'View preview'}</button>`;
+  const top=`<div class="bar"><fieldset${dis} style="border:0;padding:0;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0"><button data-a="draft"${mlk||allLk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${mlk||allLk?' disabled':''}>Clear month</button><span class="sub" style="margin:0">${emptyLbl}</span></fieldset><div style="margin-left:auto;display:flex;gap:6px;align-items:center"><fieldset${dis} style="border:0;padding:0;margin:0;display:flex"><button class="g" data-a="lock" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(ym)}" title="${mlk?'Unlock entire '+monLabel(ym)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(ym)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></fieldset>${rpvBtn}</div></div>`
+    +`<div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
+  if(out)out.top=top;else h+=top;
 }
-const vwBtns=isAll?`<div class="r-view" role="group" aria-label="All months layout"><button type="button" data-a="rview" data-v="grid" class="${rosterView==='grid'?'on':''}" aria-pressed="${rosterView==='grid'}" title="Grid view" aria-label="Grid view"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1"/><rect x="9" y="9" width="5.5" height="5.5" rx="1"/></svg></button><button type="button" data-a="rview" data-v="list" class="${rosterView==='list'?'on':''}" aria-pressed="${rosterView==='list'}" title="List view" aria-label="List view"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="2" rx="1"/><rect x="1.5" y="7" width="13" height="2" rx="1"/><rect x="1.5" y="11.5" width="13" height="2" rx="1"/></svg></button></div>`:'';
+if(isAll){
+const vwBtns=`<div class="r-view" role="group" aria-label="All months layout"><button type="button" data-a="rview" data-v="grid" class="${rosterView==='grid'?'on':''}" aria-pressed="${rosterView==='grid'}" title="Grid view" aria-label="Grid view"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1"/><rect x="9" y="9" width="5.5" height="5.5" rx="1"/></svg></button><button type="button" data-a="rview" data-v="list" class="${rosterView==='list'?'on':''}" aria-pressed="${rosterView==='list'}" title="List view" aria-label="List view"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="2" rx="1"/><rect x="1.5" y="7" width="13" height="2" rx="1"/><rect x="1.5" y="11.5" width="13" height="2" rx="1"/></svg></button></div>`;
 h+=`<div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span>${vwBtns}</div>`;
-if(isAll)h+=`<div class="r-grid${rosterView==='list'?' r-list':''}">`;
+h+=`<div class="r-grid${rosterView==='list'?' r-list':''}">`;
+}
 const maxSuns=isAll?Math.max(0,...showMs.map(m=>suns(m).length)):0;
 for(let mi=0;mi<showMs.length;mi++){const m=showMs[mi],ds=suns(m),mlk=isMonthLocked(m);
   const col=(mi%3)+1,rowBase=Math.floor(mi/3)*(maxSuns+1)+1;
@@ -931,7 +937,8 @@ function draw(){
   if(mainEl)mainEl.classList.toggle('wide',!!(user&&!denied&&tab==='roster'&&((rosterAll&&rosterView==='grid')||isRosterSplit)));
   let body;
   if(tab==='roster'){
-    const rLeft=fsw(vRoster(ms));
+    const rOut={top:''};
+    const rLeft=fsw(vRoster(ms,rOut));
     if(isRosterSplit){
       const pvSel=rosterPvSel===null?ms.slice():rosterPvSel.filter(m=>ms.includes(m));
       const pvKeep={};pvSel.forEach(m=>{if(m in pvVer){pvKeep[m]=pvVer[m];delete pvVer[m]}});
@@ -939,8 +946,8 @@ function draw(){
       Object.keys(pvKeep).forEach(m=>{pvVer[m]=pvKeep[m]});
       const pvChks=ms.map(m=>`<label class="k" style="margin:0"><input type="checkbox" data-a="rpvm" data-m="${m}"${pvSel.includes(m)?' checked':''}> ${monLabel(m)}</label>`).join('');
       const pvChChk=`<label class="k" style="margin:0 0 0 auto"><input type="checkbox" data-a="rpvch"${rosterPvCh?' checked':''}> Show Changes</label>`;
-      body=`<div class="r-split"><div class="r-left">${rLeft}</div><aside class="r-pv" aria-label="Roster preview"><div class="r-pv-h">${pvChks}${pvChChk}</div><div class="pvw">${pvHtml}</div></aside></div>`;
-    }else body=rLeft;
+      body=rOut.top+`<div class="r-split"><div class="r-left">${rLeft}</div><aside class="r-pv" aria-label="Roster preview"><div class="r-pv-h">${pvChks}${pvChChk}</div><div class="pvw">${pvHtml}</div></aside></div>`;
+    }else body=rOut.top+rLeft;
   }else body=tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog();
   const ae=document.activeElement,keep=ae&&ae.id==='psearch'?[ae.selectionStart,ae.selectionEnd]:null;
   const pickIsSvc=isServiceTab(pickTab);
@@ -949,8 +956,7 @@ function draw(){
   const lkKept=clearConfirm?suns(ym).filter(isDayOwnLocked):[];
   const clrMsg=lkKept.length?`This will remove every assigned name on unlocked Sundays in <b>${monLabel(ym)}</b>. Locked Sunday(s) (${lkKept.map(d=>esc(fmt(d))).join(', ')}) will be kept. This cannot be undone.`:`This will remove every assigned name in <b>${monLabel(ym)}</b>. This cannot be undone.`;
   const clrModal=clearConfirm?`<div class="mdl-bg" data-a="clearcancel"><div class="mdl" role="dialog" aria-modal="true" aria-labelledby="clr-title"><h3 id="clr-title">${lkKept.length?'Clear unlocked Sundays in ':'Clear '}${monLabel(ym)}?</h3><p>${clrMsg}</p><div class="mdl-btns"><button type="button" data-a="clearcancel">Cancel</button><button type="button" class="danger" data-a="clearok">Confirm Clear</button></div></div></div>`:'';
-  const rpvBtn=tab==='roster'&&!rosterAll?`<button data-a="rpv" class="${rosterPv?'on':''}" aria-pressed="${rosterPv}">${rosterPv?'Hide preview':'View preview'}</button>`:'';
-  const navRight=tab==='roster'||tab==='avail'?`<div style="margin-left:auto;display:flex;gap:6px;align-items:center">${rpvBtn}<select data-a="month">${mo}</select></div>`:'';
+  const navRight=tab==='roster'||tab==='avail'?`<div style="margin-left:auto;display:flex;gap:6px;align-items:center"><select data-a="month">${mo}</select></div>`:'';
   $('#app').innerHTML=bn+`<div class="bar"><span class="sub" style="margin:0">${esc(user.email)} · ${canEdit?'Editor':'View only'} · ${esc(st)}</span>${canEdit?`<button class="g" data-a="sync"${syncBusy?' disabled':''}>${syncBusy&&!pickOpen?'Loading tabs…':'Sync Sheet'}</button><button class="g" data-a="backup"${bakBusy?' disabled':''} title="Download a full JSON backup of Firestore data">${bakBusy?'Backing up…':'Backup JSON'}</button>`:''}<button class="g" data-a="logout">Sign out</button></div>`+picker+`<nav>${T.map(t=>`<button data-a="tab" data-t="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('')}${navRight}</nav>`+body+clrModal;
   if(keep){const el=document.getElementById('psearch');if(el){el.focus();try{el.setSelectionRange(keep[0],keep[1])}catch(e){}}}syncRosterMenu()}
 
