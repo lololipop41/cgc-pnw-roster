@@ -47,7 +47,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .r-col .rt td:nth-child(2){width:52%}
 .r-col .np-btn{padding:3px 6px;font-size:13px;min-height:30px}
 .r-col .st span{font-size:11px;padding:1px 5px}
-.r-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,46%);gap:16px;align-items:start}
+.r-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,46%);gap:0 16px;align-items:start}
 .r-left{min-width:0}
 .r-pv{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px}
 .r-pv-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 8px}
@@ -55,7 +55,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .r-pv .pvw{min-width:0;width:100%}
 .r-pv .pvt th,.r-pv .pvt td{height:30px;font-size:clamp(9px,1.05vw,13px);padding:2px 2px}
 .r-pv .pvf{font-size:11px;padding:6px 4px 0}
-@media (max-width:960px){.r-split{grid-template-columns:1fr}.r-pv{position:static;max-height:none}}
+@media (max-width:960px){.r-split{grid-template-columns:1fr}.r-split-sp{display:none}.r-pv{position:static;max-height:none}}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;background:var(--dot-u)}
 .dot-Y{background:var(--dot-y)}.dot-B{background:var(--dot-b)}.dot-N{background:var(--dot-n)}.dot-U{background:var(--dot-u)}
 .np{position:relative;width:100%}
@@ -838,9 +838,11 @@ if(isAll){
   const mlk=isMonthLocked(ym);
   const dis=canEdit?'':' disabled';
   const rpvBtn=`<button data-a="rpv" class="${rosterPv?'on':''}" aria-pressed="${rosterPv}">${rosterPv?'Hide preview':'View preview'}</button>`;
-  const top=`<div class="bar"><fieldset${dis} style="border:0;padding:0;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0"><button data-a="draft"${mlk||allLk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${mlk||allLk?' disabled':''}>Clear month</button><span class="sub" style="margin:0">${emptyLbl}</span></fieldset><div style="margin-left:auto;display:flex;gap:6px;align-items:center"><fieldset${dis} style="border:0;padding:0;margin:0;display:flex"><button class="g" data-a="lock" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(ym)}" title="${mlk?'Unlock entire '+monLabel(ym)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(ym)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></fieldset>${rpvBtn}</div></div>`
-    +`<div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
-  if(out)out.top=top;else h+=top;
+  const lockFs=`<fieldset${dis} style="border:0;padding:0;margin:0;display:flex"><button class="g" data-a="lock" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(ym)}" title="${mlk?'Unlock entire '+monLabel(ym)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(ym)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></fieldset>`;
+  const rightBar=rosterPv?`<div style="margin-left:auto;display:flex;align-items:center">${lockFs}</div>`:`<div style="margin-left:auto;display:flex;gap:6px;align-items:center">${rpvBtn}${lockFs}</div>`;
+  const bar=`<div class="bar"><fieldset${dis} style="border:0;padding:0;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0"><button data-a="draft"${mlk||allLk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${mlk||allLk?' disabled':''}>Clear month</button><span class="sub" style="margin:0">${emptyLbl}</span></fieldset>${rightBar}</div>`;
+  const leg=`<div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
+  if(out){out.bar=bar;out.leg=leg;out.rpvBtn=rpvBtn}else h+=bar+leg;
 }
 if(isAll){
 const vwBtns=`<div class="r-view" role="group" aria-label="All months layout"><button type="button" data-a="rview" data-v="grid" class="${rosterView==='grid'?'on':''}" aria-pressed="${rosterView==='grid'}" title="Grid view" aria-label="Grid view"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1"/><rect x="9" y="9" width="5.5" height="5.5" rx="1"/></svg></button><button type="button" data-a="rview" data-v="list" class="${rosterView==='list'?'on':''}" aria-pressed="${rosterView==='list'}" title="List view" aria-label="List view"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="2" rx="1"/><rect x="1.5" y="7" width="13" height="2" rx="1"/><rect x="1.5" y="11.5" width="13" height="2" rx="1"/></svg></button></div>`;
@@ -937,7 +939,7 @@ function draw(){
   if(mainEl)mainEl.classList.toggle('wide',!!(user&&!denied&&tab==='roster'&&((rosterAll&&rosterView==='grid')||isRosterSplit)));
   let body;
   if(tab==='roster'){
-    const rOut={top:''};
+    const rOut={bar:'',leg:'',rpvBtn:''};
     const rLeft=fsw(vRoster(ms,rOut));
     if(isRosterSplit){
       const pvSel=rosterPvSel===null?ms.slice():rosterPvSel.filter(m=>ms.includes(m));
@@ -946,8 +948,8 @@ function draw(){
       Object.keys(pvKeep).forEach(m=>{pvVer[m]=pvKeep[m]});
       const pvChks=ms.map(m=>`<label class="k" style="margin:0"><input type="checkbox" data-a="rpvm" data-m="${m}"${pvSel.includes(m)?' checked':''}> ${monLabel(m)}</label>`).join('');
       const pvChChk=`<label class="k" style="margin:0 0 0 auto"><input type="checkbox" data-a="rpvch"${rosterPvCh?' checked':''}> Show Changes</label>`;
-      body=rOut.top+`<div class="r-split"><div class="r-left">${rLeft}</div><aside class="r-pv" aria-label="Roster preview"><div class="r-pv-h">${pvChks}${pvChChk}</div><div class="pvw">${pvHtml}</div></aside></div>`;
-    }else body=rOut.top+rLeft;
+      body=`<div class="r-split">${rOut.bar}<div class="bar r-pv-top" style="justify-content:flex-end">${rOut.rpvBtn}</div>${rOut.leg}<div class="r-split-sp"></div><div class="r-left">${rLeft}</div><aside class="r-pv" aria-label="Roster preview"><div class="r-pv-h">${pvChks}${pvChChk}</div><div class="pvw">${pvHtml}</div></aside></div>`;
+    }else body=rOut.bar+rOut.leg+rLeft;
   }else body=tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog();
   const ae=document.activeElement,keep=ae&&ae.id==='psearch'?[ae.selectionStart,ae.selectionEnd]:null;
   const pickIsSvc=isServiceTab(pickTab);
