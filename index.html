@@ -37,12 +37,12 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .pvf{display:flex;justify-content:space-between;gap:12px;padding:8px 8px 2px;font-size:11px;font-size:clamp(9px,1.2cqw,15px);color:#444}.pvf .hlt{color:#8a6d00}
 .rt{table-layout:fixed}.rt td:nth-child(1){width:104px;white-space:nowrap;padding-right:8px}.rt td:nth-child(2){width:min(300px,45%)}.rt select{width:100%}
 @media (max-width:480px){.rt td:nth-child(1){width:96px;font-size:13px}.rt td:nth-child(2){width:48%}}
-.r-grid{display:grid;grid-template-columns:repeat(3,minmax(300px,1fr));gap:14px;align-items:start}
-@media (max-width:1100px){.r-grid{grid-template-columns:repeat(2,minmax(280px,1fr))}}
+.r-grid{display:grid;grid-template-columns:repeat(3,minmax(300px,1fr));gap:14px;align-items:stretch}
+.r-col{display:contents}
+.r-col .sh.r-mh{margin:0;padding-bottom:4px;border-bottom:1px solid var(--bd);align-self:end}
+.r-col section{padding:10px;margin-bottom:0;height:100%}
+@media (max-width:1100px){.r-grid{grid-template-columns:repeat(2,minmax(280px,1fr));align-items:start}.r-col{display:block;min-width:0}.r-col .sh.r-mh,.r-col section{grid-column:auto!important;grid-row:auto!important}.r-col .sh.r-mh{margin:0 0 8px}.r-col section{margin-bottom:12px;height:auto}}
 @media (max-width:720px){.r-grid{grid-template-columns:1fr}}
-.r-col{min-width:0}
-.r-col .sh.r-mh{margin:0 0 8px;padding-bottom:4px;border-bottom:1px solid var(--bd)}
-.r-col section{padding:10px}
 .r-col .rt td:nth-child(1){width:56px;font-size:13px;padding-right:4px}
 .r-col .rt td:nth-child(2){width:52%}
 .r-col .np-btn{padding:3px 6px;font-size:13px;min-height:30px}
@@ -50,9 +50,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .r-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,46%);gap:16px;align-items:start}
 .r-left{min-width:0}
 .r-pv{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px}
-.r-pv-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
-.r-pv-h h3{margin:0;font-size:14px}
-.r-pv-h button{border:1px solid var(--bd);background:var(--sf);color:var(--mu);padding:3px 9px;border-radius:6px;font:inherit;font-size:13px;cursor:pointer}
+.r-pv-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 8px}
+.r-pv-h label.k{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
 .r-pv .pvw{min-width:0;width:100%}
 .r-pv .pvt th,.r-pv .pvt td{height:30px;font-size:clamp(9px,1.05vw,13px);padding:2px 2px}
 .r-pv .pvf{font-size:11px;padding:6px 4px 0}
@@ -102,7 +101,7 @@ const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets';
 const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT','吉他','电吉他'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],DISPLAY_ORDER=[0,1,2,3,4,8,9,5,6,7],AG_IDX=8,EG_IDX=9,MANUAL_ONLY_SLOTS=new Set([AG_IDX,EG_IDX]);
 const normRoles=arr=>{const out=[];A(arr).forEach(r=>{if(r==='ag_eg')out.push('AG','EG');else if(r)out.push(r)});return[...new Set(out)]};
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],sheetRoleMap={},missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,clearConfirm=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',rosterAll=true,rosterPv=false,rosterPvMon='',note='',arm='',od='',rOpen='',syncAt=null,syncErr='';
+let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],sheetRoleMap={},missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,clearConfirm=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',rosterAll=true,rosterPv=false,rosterPvSel=null,note='',arm='',od='',rOpen='',syncAt=null,syncErr='';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const A=v=>Array.isArray(v)?v:v?[v]:[];
@@ -474,7 +473,7 @@ if(rTabs.length){
   });
   RL=m;rolesOk=true;payload.RL=RL;payload.rolesOk=rolesOk;
 }
-lastTab=t;pvSel=null;syncAt=new Date(payload.at);pickOpen=false;syncBusy=false;rebuild();
+lastTab=t;pvSel=null;rosterPvSel=null;syncAt=new Date(payload.at);pickOpen=false;syncBusy=false;rebuild();
 if(missingRoles.length)note='Synced “'+t+'”, but missing role tab(s): '+missingRoles.join(', ')+' — kept previous roles for those tab(s).';else if(/^Synced /.test(note))note='';
 fs.collection('sheet').doc('latest').set(clean(payload),{mergeFields:Object.keys(payload)}).catch(fail);log(TL[tab],'Sync Sheet ('+t+')');draw()}catch(e){syncBusy=false;syncErr='Sync failed. Check your connection and the Sheet layout, then try again.';draw()}}
 
@@ -829,13 +828,16 @@ if(isAll){
 }
 h+=`<div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
 if(isAll)h+='<div class="r-grid">';
-for(const m of showMs){const ds=suns(m),mlk=isMonthLocked(m);
+const maxSuns=isAll?Math.max(0,...showMs.map(m=>suns(m).length)):0;
+for(let mi=0;mi<showMs.length;mi++){const m=showMs[mi],ds=suns(m),mlk=isMonthLocked(m);
+  const col=(mi%3)+1,rowBase=Math.floor(mi/3)*(maxSuns+1)+1;
   if(isAll){
-    h+=`<div class="r-col"><div class="sh r-mh"><h3>${monLabel(m)}${mlk?' <span class="tag" style="color:var(--mu);border-color:var(--bd);margin-left:4px">Locked</span>':''}</h3><button class="rf" data-a="lockm" data-m="${m}" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(m)}" title="${mlk?'Unlock entire '+monLabel(m)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(m)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></div>`;
+    h+=`<div class="r-col"><div class="sh r-mh" style="grid-column:${col};grid-row:${rowBase}"><h3>${monLabel(m)}${mlk?' <span class="tag" style="color:var(--mu);border-color:var(--bd);margin-left:4px">Locked</span>':''}</h3><button class="rf" data-a="lockm" data-m="${m}" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(m)}" title="${mlk?'Unlock entire '+monLabel(m)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(m)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></div>`;
   }
-  for(const d of ds){const dOwnLk=isDayOwnLocked(d),dLk=mlk||dOwnLk;
+  for(let di=0;di<ds.length;di++){const d=ds[di],dOwnLk=isDayOwnLocked(d),dLk=mlk||dOwnLk;
+  const gPos=isAll?` style="grid-column:${col};grid-row:${rowBase+1+di}"`:'';
   const lkBtn=`<button class="rf" data-a="lockday" data-d="${d}"${mlk?' disabled':''} aria-pressed="${dLk}" title="${mlk?'Locked by month lock — unlock '+monLabel(m)+' to change '+fmt(d):(dOwnLk?'Unlock ':'Lock ')+fmt(d)}" aria-label="${mlk?fmt(d)+' locked by month lock':(dOwnLk?'Unlock ':'Lock ')+fmt(d)}">${dLk?'🔒':'🔓'}</button>`;
-  h+=`<section><div class="sh"><h3>${fmt(d)}${!mlk&&dOwnLk?' <span class="tag" style="color:var(--mu);border-color:var(--bd);margin-left:4px">Locked</span>':''}</h3><div style="display:flex;gap:6px;align-items:center">${lkBtn}<button class="rf" data-a="refresh" data-d="${d}"${dLk?' disabled':''} title="Refresh: replace people who can’t serve (never clears a name, never fills an empty slot)" aria-label="Refresh ${fmt(d)}">↻</button></div></div><table class="rt">`;
+  h+=`<section${gPos}><div class="sh"><h3>${fmt(d)}${!mlk&&dOwnLk?' <span class="tag" style="color:var(--mu);border-color:var(--bd);margin-left:4px">Locked</span>':''}</h3><div style="display:flex;gap:6px;align-items:center">${lkBtn}<button class="rf" data-a="refresh" data-d="${d}"${dLk?' disabled':''} title="Refresh: replace people who can’t serve (never clears a name, never fills an empty slot)" aria-label="Refresh ${fmt(d)}">↻</button></div></div><table class="rt">`;
   DISPLAY_ORDER.forEach(i=>{const cur=at(d,i),x=cur&&P[cur]?iss(cur,d,i):{h:[],s:[]},k=d+'|'+i,hasCur=!!(cur&&P[cur]);
   const dd=`<div class="np"><button type="button" class="np-btn" data-a="rpick" data-k="${k}" aria-haspopup="listbox" aria-expanded="${rOpen===k}" aria-label="${esc(fmt(d)+' '+CN[i]+': '+(hasCur?P[cur].name:'empty'))}"${dLk?' disabled':''}><span class="np-n${hasCur?'':' np-empty'}">${hasCur?esc(P[cur].name):'—'}</span><span class="np-car" aria-hidden="true">▾</span></button></div>`;
   h+=`<tr><td>${CN[i]}</td><td>${dd}</td><td class="st">${hasCur&&P[cur].remarks?`<span class="mk">${esc(P[cur].remarks)}</span>`:''}${x.h.map(t=>`<span class="r">${esc(t)}</span>`).join('')}${x.s.map(t=>`<span class="w">${esc(t)}</span>`).join('')}${hasCur&&!x.h.length&&!x.s.length?'<span class="o">✔</span>':''}</td></tr>`});
@@ -918,11 +920,12 @@ function draw(){
   if(tab==='roster'){
     const rLeft=fsw(vRoster(ms));
     if(isRosterSplit){
-      const pvM=(rosterPvMon&&ms.includes(rosterPvMon))?rosterPvMon:ym;
-      const svVer=pvVer[pvM];delete pvVer[pvM];
-      const pvHtml=previewTable([pvM],false);
-      if(svVer!=null)pvVer[pvM]=svVer;
-      body=`<div class="r-split"><div class="r-left">${rLeft}</div><aside class="r-pv" aria-label="Preview for ${monLabel(pvM)}"><div class="r-pv-h"><h3>Preview · ${monLabel(pvM)}</h3><button type="button" data-a="rpv">Hide</button></div><div class="pvw">${pvHtml}</div></aside></div>`;
+      const pvSel=rosterPvSel===null?ms.slice():rosterPvSel.filter(m=>ms.includes(m));
+      const pvKeep={};pvSel.forEach(m=>{if(m in pvVer){pvKeep[m]=pvVer[m];delete pvVer[m]}});
+      const pvHtml=pvSel.length?previewTable(pvSel,false):'<div class="empty" style="padding:16px">Tick at least one month.</div>';
+      Object.keys(pvKeep).forEach(m=>{pvVer[m]=pvKeep[m]});
+      const pvChks=ms.map(m=>`<label class="k" style="margin:0"><input type="checkbox" data-a="rpvm" data-m="${m}"${pvSel.includes(m)?' checked':''}> ${monLabel(m)}</label>`).join('');
+      body=`<div class="r-split"><div class="r-left">${rLeft}</div><aside class="r-pv" aria-label="Roster preview"><div class="r-pv-h">${pvChks}</div><div class="pvw">${pvHtml}</div></aside></div>`;
     }else body=rLeft;
   }else body=tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog();
   const ae=document.activeElement,keep=ae&&ae.id==='psearch'?[ae.selectionStart,ae.selectionEnd]:null;
@@ -1315,7 +1318,7 @@ function chatVis(){if(!CH.root)return;const ok=!!(user&&canEdit&&!denied);CH.fab
 chatInit();
 draw();
 auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};LKD={};
-if(!u){closeRosterMenu(false);P={};R={};DB={};SH={};SD=[];TD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];sheetRoleMap={};missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';rosterAll=true;rosterPv=false;rosterPvMon='';draw();return}
+if(!u){closeRosterMenu(false);P={};R={};DB={};SH={};SD=[];TD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];sheetRoleMap={};missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';rosterAll=true;rosterPv=false;rosterPvSel=null;draw();return}
 const err=e=>{if(e&&e.code==='permission-denied')denied=true;else note='Connection problem. Reload the page.';draw()};
 unsub.push(fs.collection('config').doc('access').onSnapshot(()=>{canEdit=true;startLog();draw()},()=>{canEdit=false;draw()}));
 unsub.push(fs.collection('people').onSnapshot(q=>{denied=false;DB={};q.docs.forEach(d=>DB[d.id]=d.data());rebuild();draw()},err));
