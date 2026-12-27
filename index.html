@@ -82,7 +82,7 @@ const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets';
 const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT','吉他','电吉他'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],DISPLAY_ORDER=[0,1,2,3,4,8,9,5,6,7],AG_IDX=8,EG_IDX=9,MANUAL_ONLY_SLOTS=new Set([AG_IDX,EG_IDX]);
 const normRoles=arr=>{const out=[];A(arr).forEach(r=>{if(r==='ag_eg')out.push('AG','EG');else if(r)out.push(r)});return[...new Set(out)]};
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],sheetRoleMap={},missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,clearConfirm=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',note='',arm='',od='',rOpen='',syncAt=null,syncErr='';
+let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],sheetRoleMap={},missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,clearConfirm=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',rosterAll=true,note='',arm='',od='',rOpen='',syncAt=null,syncErr='';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const A=v=>Array.isArray(v)?v:v?[v]:[];
@@ -756,7 +756,29 @@ function fillPlan(m,b2bOut,warnOut){
   return added;
 }
 function draft(){
-  if(!canEdit||isMonthLocked(ym))return;
+  if(!canEdit)return;
+  if(rosterAll&&tab==='roster'){
+    const ms=sheetMs(),addedAll={},b2bAll=[],warnAll=[];
+    let filledMs=0;
+    ms.forEach(m=>{
+      if(isMonthLocked(m))return;
+      const ds=suns(m);
+      if(!ds.length||ds.every(isDayLocked))return;
+      const b2b=new Set(),warn=new Map(),added=fillPlan(m,b2b,warn);
+      if(Object.keys(added).length){Object.assign(addedAll,added);filledMs++}
+      b2b.forEach(k=>{const sp=k.split('|');b2bAll.push(fmt(sp[0])+' '+CN[+sp[1]]+' '+dn(added[k]))});
+      warn.forEach((t,k)=>{const sp=k.split('|');warnAll.push(fmt(sp[0])+' '+CN[+sp[1]]+' '+dn(added[k])+' ('+t+')')});
+    });
+    if(Object.keys(addedAll).length)pushRoster(addedAll);
+    log('Roster','Auto-filled '+Object.keys(addedAll).length+' empty slot(s) across '+filledMs+' month(s)'+(b2bAll.length?', '+b2bAll.length+' back-to-back fallback':'')+(warnAll.length?', '+warnAll.length+' tag fallback':'')+' (All months)');
+    const msgs=[];
+    if(b2bAll.length)msgs.push('Back-to-back Sunday fallback (no one else available): '+b2bAll.sort().join(', ')+'.');
+    if(warnAll.length)msgs.push('Other tag fallback (to avoid empty slots): '+warnAll.sort().join(', ')+'.');
+    note=msgs.join(' ');
+    draw();
+    return;
+  }
+  if(isMonthLocked(ym))return;
   const ds=suns(ym);
   if(ds.length&&ds.every(isDayLocked)){note='All Sundays in '+monLabel(ym)+' are locked. Unlock a Sunday to auto-fill.';draw();return}
   const b2b=new Set(),warn=new Map(),added=fillPlan(ym,b2b,warn);
@@ -772,19 +794,37 @@ function draft(){
 }
 
 /* ---------- views ---------- */
-function vRoster(){const ds=suns(ym);if(!ids().length)return'<div class="empty">'+'No people yet. An editor needs to press Sync Sheet to load the Google Sheet.'+'</div>';
-const mlk=isMonthLocked(ym),allLk=ds.length>0&&ds.every(isDayLocked);
-let n=0;ds.forEach(d=>{SL.forEach((_,i)=>{if(!at(d,i))n++})});
-const lkDaysCount=ds.filter(isDayOwnLocked).length;
-const emptyLbl=`${n} empty slot${n==1?'':'s'}${!mlk&&lkDaysCount?` (${lkDaysCount} locked)`:''}`;
-let h=`<div class="bar"><button data-a="draft"${mlk||allLk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${mlk||allLk?' disabled':''}>Clear month</button><span class="sub">${emptyLbl}</span><button class="g" data-a="lock" style="margin-left:auto" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(ym)}" title="${mlk?'Unlock entire '+monLabel(ym)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(ym)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></div><div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
-for(const d of ds){const dOwnLk=isDayOwnLocked(d),dLk=mlk||dOwnLk;
-const lkBtn=`<button class="rf" data-a="lockday" data-d="${d}"${mlk?' disabled':''} aria-pressed="${dLk}" title="${mlk?'Locked by month lock — unlock '+monLabel(ym)+' to change '+fmt(d):(dOwnLk?'Unlock ':'Lock ')+fmt(d)}" aria-label="${mlk?fmt(d)+' locked by month lock':(dOwnLk?'Unlock ':'Lock ')+fmt(d)}">${dLk?'🔒':'🔓'}</button>`;
-h+=`<section><div class="sh"><h3>${fmt(d)}${!mlk&&dOwnLk?' <span class="tag" style="color:var(--mu);border-color:var(--bd);margin-left:4px">Locked</span>':''}</h3><div style="display:flex;gap:6px;align-items:center">${lkBtn}<button class="rf" data-a="refresh" data-d="${d}"${dLk?' disabled':''} title="Refresh: replace people who can’t serve (never clears a name, never fills an empty slot)" aria-label="Refresh ${fmt(d)}">↻</button></div></div><table class="rt">`;
-DISPLAY_ORDER.forEach(i=>{const cur=at(d,i),x=cur&&P[cur]?iss(cur,d,i):{h:[],s:[]},k=d+'|'+i,hasCur=!!(cur&&P[cur]);
-const dd=`<div class="np"><button type="button" class="np-btn" data-a="rpick" data-k="${k}" aria-haspopup="listbox" aria-expanded="${rOpen===k}" aria-label="${esc(fmt(d)+' '+CN[i]+': '+(hasCur?P[cur].name:'empty'))}"${dLk?' disabled':''}><span class="np-n${hasCur?'':' np-empty'}">${hasCur?esc(P[cur].name):'—'}</span><span class="np-car" aria-hidden="true">▾</span></button></div>`;
-h+=`<tr><td>${CN[i]}</td><td>${dd}</td><td class="st">${hasCur&&P[cur].remarks?`<span class="mk">${esc(P[cur].remarks)}</span>`:''}${x.h.map(t=>`<span class="r">${esc(t)}</span>`).join('')}${x.s.map(t=>`<span class="w">${esc(t)}</span>`).join('')}${hasCur&&!x.h.length&&!x.s.length?'<span class="o">✔</span>':''}</td></tr>`});
-h+='</table></section>'}
+function vRoster(ms){if(!ids().length)return'<div class="empty">'+'No people yet. An editor needs to press Sync Sheet to load the Google Sheet.'+'</div>';
+const showMs=(rosterAll&&ms&&ms.length)?ms:[ym],isAll=rosterAll&&ms&&ms.length>0;
+let n=0,lkDaysTotal=0,allLk=true;
+showMs.forEach(m=>{const ds=suns(m),mlk=isMonthLocked(m);if(!mlk&&ds.some(d=>!isDayLocked(d)))allLk=false;ds.forEach(d=>{if(!mlk&&isDayOwnLocked(d))lkDaysTotal++;SL.forEach((_,i)=>{if(!at(d,i))n++})})});
+if(!showMs.some(m=>suns(m).length>0))allLk=true;
+const emptyLbl=`${n} empty slot${n==1?'':'s'}${lkDaysTotal?` (${lkDaysTotal} locked)`:''}`;
+let h='';
+if(isAll){
+  h+=`<div class="bar"><button data-a="draft"${allLk?' disabled':''}>Auto-fill empty slots</button><span class="sub">${emptyLbl}</span></div>`;
+}else{
+  const mlk=isMonthLocked(ym);
+  h+=`<div class="bar"><button data-a="draft"${mlk||allLk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${mlk||allLk?' disabled':''}>Clear month</button><span class="sub">${emptyLbl}</span><button class="g" data-a="lock" style="margin-left:auto" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(ym)}" title="${mlk?'Unlock entire '+monLabel(ym)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(ym)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></div>`;
+}
+h+=`<div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
+for(const m of showMs){const ds=suns(m),mlk=isMonthLocked(m);
+  if(isAll){
+    h+=`<div class="sh" style="margin:16px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--bd)"><h3>${monLabel(m)}${mlk?' <span class="tag" style="color:var(--mu);border-color:var(--bd);margin-left:4px">Locked</span>':''}</h3><button class="rf" data-a="lockm" data-m="${m}" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(m)}" title="${mlk?'Unlock entire '+monLabel(m)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(m)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></div>`;
+  }
+  for(const d of ds){const dOwnLk=isDayOwnLocked(d),dLk=mlk||dOwnLk;
+  const lkBtn=`<button class="rf" data-a="lockday" data-d="${d}"${mlk?' disabled':''} aria-pressed="${dLk}" title="${mlk?'Locked by month lock — unlock '+monLabel(m)+' to change '+fmt(d):(dOwnLk?'Unlock ':'Lock ')+fmt(d)}" aria-label="${mlk?fmt(d)+' locked by month lock':(dOwnLk?'Unlock ':'Lock ')+fmt(d)}">${dLk?'🔒':'🔓'}</button>`;
+  h+=`<section><div class="sh"><h3>${fmt(d)}${!mlk&&dOwnLk?' <span class="tag" style="color:var(--mu);border-color:var(--bd);margin-left:4px">Locked</span>':''}</h3><div style="display:flex;gap:6px;align-items:center">${lkBtn}<button class="rf" data-a="refresh" data-d="${d}"${dLk?' disabled':''} title="Refresh: replace people who can’t serve (never clears a name, never fills an empty slot)" aria-label="Refresh ${fmt(d)}">↻</button></div></div><table class="rt">`;
+  DISPLAY_ORDER.forEach(i=>{const cur=at(d,i),x=cur&&P[cur]?iss(cur,d,i):{h:[],s:[]},k=d+'|'+i,hasCur=!!(cur&&P[cur]);
+  const dd=`<div class="np"><button type="button" class="np-btn" data-a="rpick" data-k="${k}" aria-haspopup="listbox" aria-expanded="${rOpen===k}" aria-label="${esc(fmt(d)+' '+CN[i]+': '+(hasCur?P[cur].name:'empty'))}"${dLk?' disabled':''}><span class="np-n${hasCur?'':' np-empty'}">${hasCur?esc(P[cur].name):'—'}</span><span class="np-car" aria-hidden="true">▾</span></button></div>`;
+  h+=`<tr><td>${CN[i]}</td><td>${dd}</td><td class="st">${hasCur&&P[cur].remarks?`<span class="mk">${esc(P[cur].remarks)}</span>`:''}${x.h.map(t=>`<span class="r">${esc(t)}</span>`).join('')}${x.s.map(t=>`<span class="w">${esc(t)}</span>`).join('')}${hasCur&&!x.h.length&&!x.s.length?'<span class="o">✔</span>':''}</td></tr>`});
+  h+='</table></section>'}
+}
+if(isAll){
+  h+=`<section><h3>Services per person</h3><div class="sc" style="border:0;padding:0;margin:0"><table><tr><th>Name</th>${showMs.map(m=>`<th>${MN[+m.slice(5,7)-1]}</th>`).join('')}<th>Total</th></tr>`;
+  ids().forEach(q=>{let tot=0;const cols=showMs.map(m=>{const c=cnt(q,m);tot+=c;return`<td>${c} / ${P[q].max}</td>`}).join('');h+=`<tr><td>${esc(P[q].name)}</td>${cols}<td>${tot}</td></tr>`});
+  return h+'</table></div></section>';
+}
 h+=`<section><h3>Services per person</h3><table><tr><th>Name</th><th>This month</th><th title="Services in the ${WIN_DAYS} days before this month plus this month (used by Auto-fill)">${WIN_DAYS}d + mo</th><th>${ym.slice(0,4)}</th></tr>`;
 ids().forEach(q=>{h+=`<tr><td>${esc(P[q].name)}</td><td>${cnt(q,ym)} / ${P[q].max}</td><td>${cntWin(q,ym)}</td><td>${cnt(q,ym.slice(0,4))}</td></tr>`});return h+'</table></section>'}
 function vAvail(){const ds=suns(ym);if(!ids().length)return'<div class="empty">No people yet.</div>';const L={Y:'Yes',N:'No',B:'Busy','':'·'};
@@ -841,7 +881,7 @@ function draw(){
   const nxt=nextMonth(),ms=sheetMs();
   if(!ym||!ms.includes(ym))ym=ms.includes(nxt)?nxt:(ms[0]||nxt);
   if(tab==='log'&&!canEdit)tab='roster';
-  const mo=ms.map(m=>`<option value="${m}"${m===ym?' selected':''}>${monLabel(m)}</option>`).join('');
+  const mo=(tab==='roster'?`<option value="all"${rosterAll?' selected':''}>All months</option>`:'')+ms.map(m=>`<option value="${m}"${!(tab==='roster'&&rosterAll)&&m===ym?' selected':''}>${monLabel(m)}</option>`).join('');
   const T=[['roster','Roster'],['avail','Availability'],['people','People'],['preview','Preview']];if(canEdit)T.push(['log','Log']);
   const nPeople=Object.keys(SH).length,nAns=Object.values(SH).reduce((a,p)=>a+Object.keys(p.avail||{}).length,0);
   const svMatched=Object.keys(SV).filter(id=>P[id]).reduce((a,id)=>a+Object.keys(SV[id]).length,0);
@@ -849,7 +889,7 @@ function draw(){
   const shPart=syncAt?'Sheet synced '+syncAt.toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(lastTab?' ('+lastTab+')':'')+(nPeople?' · '+nPeople+' people'+(SD.length?' · '+SD.length+' Sundays':'')+' · '+nAns+' answers'+(nAns?'':' (no Yes/No in the Sheet yet)'):''):'Sheet not synced yet';
   const st=syncErr?syncErr:[shPart,svPart].filter(Boolean).join(' · ');
   const fsw=h=>`<fieldset${canEdit?'':' disabled'} style="border:0;padding:0;margin:0;min-width:0">${h}</fieldset>`;
-  const body=tab==='roster'?fsw(vRoster()):tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog();
+  const body=tab==='roster'?fsw(vRoster(ms)):tab==='avail'?fsw(vAvail()):tab==='people'?`<input id="psearch" type="search" autocomplete="off" placeholder="Search name…" data-a="search" value="${esc(pqRaw)}" style="width:100%;margin-bottom:12px">`+fsw(vPeople()):tab==='preview'?vPreview(ms):vLog();
   const ae=document.activeElement,keep=ae&&ae.id==='psearch'?[ae.selectionStart,ae.selectionEnd]:null;
   const pickIsSvc=isServiceTab(pickTab);
   const pickHint=pickIsSvc?(svTab?'Last synced Service tab: '+esc(svTab)+'. ':'')+'Marks people serving in 主席 / 迎宾 / 招待 as Busy (Serving elsewhere) without changing Yes/No answers or roles.':(lastTab?'Last synced tab: '+esc(lastTab)+'. ':'')+'Role tabs read automatically: '+esc(sheetRoleTabs.join(', ')||'none found')+'.'+(missingRoles.length?' Missing: '+esc(missingRoles.join(', '))+'.':'')+(svTab?' Service tab synced: '+esc(svTab)+'.':'');
@@ -993,13 +1033,14 @@ if(a==='rpick'){const k=b.dataset.k;if(rOpen===k)closeRosterMenu(true);else open
 if(a==='login')login();else if(a==='logout'){closeRosterMenu(false);auth.signOut()}
 else if(a==='tab'){closeRosterMenu(false);tab=b.dataset.t;note='';if(tab==='preview')pvVer={};draw()}
 else if(a==='lock'){closeRosterMenu(false);toggleLock()}
+else if(a==='lockm'){closeRosterMenu(false);setMonthLock(b.dataset.m,!LK[b.dataset.m])}
 else if(a==='lockday'){closeRosterMenu(false);toggleDayLock(b.dataset.d)}
 else if(a==='refresh'){closeRosterMenu(false);refreshDay(b.dataset.d)}
 else if(a==='dd'){ddOpen=!ddOpen;draw()}
 else if(a==='exp')doExport(b.dataset.k);
 else if(a==='logday'){const d=b.dataset.d;logOpen.has(d)?logOpen.delete(d):logOpen.add(d);draw()}
 else if(a==='draft'){closeRosterMenu(false);draft()}
-else if(a==='clear'){closeRosterMenu(false);if(!canEdit||isMonthLocked(ym)||suns(ym).every(isDayLocked))return;clearConfirm=true;draw()}
+else if(a==='clear'){closeRosterMenu(false);if(rosterAll||!canEdit||isMonthLocked(ym)||suns(ym).every(isDayLocked))return;clearConfirm=true;draw()}
 else if(a==='clearcancel'){clearConfirm=false;draw()}
 else if(a==='clearok'){clearConfirm=false;clearMonth()}
 else if(a==='sync'){tok&&Date.now()<tokExp?syncNow():signIn()}
@@ -1010,7 +1051,7 @@ else if(a==='av'){const id=b.dataset.p,d=b.dataset.d,cur=P[id].avail[d]||'',nx={
 else if(a==='new'){log('People','Added a new person');patch('p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),{name:'New person',roles:[],max:3,partner:[],avoid:[],ov:{}})}
 else if(a==='del'){const q=b.dataset.p;if(arm!==q){arm=q;draw();return}arm='';const nm=P[q]?P[q].name:q,was=P[q]&&P[q].sheet;delete DB[q];if(canEdit){fs.collection('people').doc(q).delete().catch(fail);log('People',(was?'Reset edits for ':'Removed ')+nm)}rebuild();draw()}});
 document.addEventListener('change',e=>{const t=e.target,a=t.dataset.a;if(!a)return;const id=t.dataset.p;
-if(a==='month'){closeRosterMenu(false);ym=t.value;draw()}
+if(a==='month'){closeRosterMenu(false);if(tab==='roster'&&t.value==='all')rosterAll=true;else{rosterAll=false;ym=t.value}draw()}
 else if(a==='stab'){pickTab=t.value;draw()}
 else if(a==='set'){const k=t.dataset.k,sp=k.split('|'),o=R[k],nv=t.value;if(isDayLocked(sp[0])){draw();return}slot(k,nv);log('Roster',`Updated ${ord(+sp[0].slice(8))} ${CN[sp[1]]} - '${o&&P[o]?P[o].name:'empty'}' to '${nv&&P[nv]?P[nv].name:'empty'}' (${monLabel(sp[0].slice(0,7))})`)}
 else if(a==='pvm'){const st=new Set(pvList());t.checked?st.add(t.dataset.m):st.delete(t.dataset.m);pvSel=[...st].sort();draw()}
@@ -1236,7 +1277,7 @@ function chatVis(){if(!CH.root)return;const ok=!!(user&&canEdit&&!denied);CH.fab
 chatInit();
 draw();
 auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};LKD={};
-if(!u){closeRosterMenu(false);P={};R={};DB={};SH={};SD=[];TD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];sheetRoleMap={};missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';draw();return}
+if(!u){closeRosterMenu(false);P={};R={};DB={};SH={};SD=[];TD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];sheetRoleMap={};missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';rosterAll=true;draw();return}
 const err=e=>{if(e&&e.code==='permission-denied')denied=true;else note='Connection problem. Reload the page.';draw()};
 unsub.push(fs.collection('config').doc('access').onSnapshot(()=>{canEdit=true;startLog();draw()},()=>{canEdit=false;draw()}));
 unsub.push(fs.collection('people').onSnapshot(q=>{denied=false;DB={};q.docs.forEach(d=>DB[d.id]=d.data());rebuild();draw()},err));
