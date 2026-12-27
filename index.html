@@ -1072,7 +1072,7 @@ if(!b)return;const a=b.dataset.a;
 if(a==='rpick'){const k=b.dataset.k;if(rOpen===k)closeRosterMenu(true);else openRosterMenu(k);return}
 if(a==='login')login();else if(a==='logout'){closeRosterMenu(false);auth.signOut()}
 else if(a==='tab'){closeRosterMenu(false);tab=b.dataset.t;note='';if(tab==='preview')pvVer={};draw()}
-else if(a==='rpv'){closeRosterMenu(false);rosterPv=!rosterPv;if(rosterPv)rosterPvMon=ym;draw()}
+else if(a==='rpv'){closeRosterMenu(false);rosterPv=!rosterPv;draw()}
 else if(a==='lock'){closeRosterMenu(false);toggleLock()}
 else if(a==='lockm'){closeRosterMenu(false);setMonthLock(b.dataset.m,!LK[b.dataset.m])}
 else if(a==='lockday'){closeRosterMenu(false);toggleDayLock(b.dataset.d)}
@@ -1095,6 +1095,7 @@ document.addEventListener('change',e=>{const t=e.target,a=t.dataset.a;if(!a)retu
 if(a==='month'){closeRosterMenu(false);if(tab==='roster'&&t.value==='all')rosterAll=true;else{rosterAll=false;ym=t.value}draw()}
 else if(a==='stab'){pickTab=t.value;draw()}
 else if(a==='set'){const k=t.dataset.k,sp=k.split('|'),o=R[k],nv=t.value;if(isDayLocked(sp[0])){draw();return}slot(k,nv);log('Roster',`Updated ${ord(+sp[0].slice(8))} ${CN[sp[1]]} - '${o&&P[o]?P[o].name:'empty'}' to '${nv&&P[nv]?P[nv].name:'empty'}' (${monLabel(sp[0].slice(0,7))})`)}
+else if(a==='rpvm'){const ms=sheetMs(),st=new Set(rosterPvSel===null?ms:rosterPvSel.filter(m=>ms.includes(m)));t.checked?st.add(t.dataset.m):st.delete(t.dataset.m);rosterPvSel=[...st].sort();draw()}
 else if(a==='pvm'){const st=new Set(pvList());t.checked?st.add(t.dataset.m):st.delete(t.dataset.m);pvSel=[...st].sort();draw()}
 else if(a==='pvv'){pvVer[t.dataset.m]=t.value;draw()}
 else if(a==='chg'){showCh=t.checked;draw()}
