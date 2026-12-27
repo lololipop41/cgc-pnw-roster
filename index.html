@@ -98,7 +98,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <main><h1>🎶 PnW Serving Scheduler</h1><div id="app"></div></main>
 <script>
 const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets';
-const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT','吉他','电吉他'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],DISPLAY_ORDER=[0,1,2,3,4,8,9,5,6,7],AG_IDX=8,EG_IDX=9,MANUAL_ONLY_SLOTS=new Set([AG_IDX,EG_IDX]);
+const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT','吉他','电吉他'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],DISPLAY_ORDER=[0,1,2,3,4,5,6,7,8,9],AG_IDX=8,EG_IDX=9,MANUAL_ONLY_SLOTS=new Set([AG_IDX,EG_IDX]);
 const normRoles=arr=>{const out=[];A(arr).forEach(r=>{if(r==='ag_eg')out.push('AG','EG');else if(r)out.push(r)});return[...new Set(out)]};
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],sheetRoleMap={},missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,clearConfirm=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',rosterAll=true,rosterPv=false,rosterPvSel=null,rosterPvCh=false,note='',arm='',od='',rOpen='',syncAt=null,syncErr='';
