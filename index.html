@@ -75,6 +75,18 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .np-t .tb{color:var(--wn)}.np-t .th{color:var(--rd)}
 .np-leg{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:0 0 10px;font-size:12px;color:var(--mu)}
 .np-leg span{display:inline-flex;align-items:center;gap:5px}
+.r-view{margin-left:auto;display:inline-flex;gap:4px;align-items:center}
+.r-view button{display:inline-flex;align-items:center;justify-content:center;width:30px;height:28px;padding:0;border:1px solid var(--bd);background:var(--sf);color:var(--mu);border-radius:6px;cursor:pointer}
+.r-view button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.r-grid.r-list{grid-template-columns:1fr;align-items:start}
+.r-grid.r-list .r-col{display:block;min-width:0}
+.r-grid.r-list .r-col .sh.r-mh,.r-grid.r-list .r-col section{grid-column:auto!important;grid-row:auto!important}
+.r-grid.r-list .r-col .sh.r-mh{margin:0 0 8px}
+.r-grid.r-list .r-col section{margin-bottom:12px;height:auto}
+.r-grid.r-list .r-col .rt td:nth-child(1){width:104px;font-size:inherit;padding-right:8px}
+.r-grid.r-list .r-col .rt td:nth-child(2){width:min(300px,45%)}
+.r-grid.r-list .r-col .np-btn{padding:4px 8px;font-size:inherit;min-height:33px}
+.r-grid.r-list .r-col .st span{font-size:12px;padding:1px 7px}
 .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.sh h3{margin:0}.rf{border:1px solid var(--bd);background:var(--sf);color:var(--tx);border-radius:8px;padding:2px 10px;font-size:17px;line-height:1.3;cursor:pointer}
 .mv{display:inline-flex;align-items:center;gap:6px;margin:0 16px 8px 0}
 .cfab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:52px;height:52px;border-radius:50%;border:0;background:var(--ac);color:#fff;font-size:24px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:30}
@@ -101,7 +113,7 @@ const SID='1aowqbfVmYRORXT2qJZCIkNNJxt2hejvVlusjG5CAd1o',SRV='Google Sheets';
 const SL=['Lead','Backup','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],CN=['领唱','助唱','助唱','司琴','贝斯','鼓手','音响','PPT','吉他','电吉他'],ROLES=['Lead','Backup','Piano','Bass','Drum','PA','PPT','AG','EG'],DISPLAY_ORDER=[0,1,2,3,4,5,6,7,8,9],AG_IDX=8,EG_IDX=9,MANUAL_ONLY_SLOTS=new Set([AG_IDX,EG_IDX]);
 const normRoles=arr=>{const out=[];A(arr).forEach(r=>{if(r==='ag_eg')out.push('AG','EG');else if(r)out.push(r)});return[...new Set(out)]};
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],sheetRoleMap={},missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,clearConfirm=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',rosterAll=true,rosterPv=false,rosterPvSel=null,rosterPvCh=false,note='',arm='',od='',rOpen='',syncAt=null,syncErr='';
+let SH={},SD=[],TD=[],SV={},svTab='',svAt=null,DB={},RL={},rolesOk=false,lastTab='',sheetTabs=[],sheetRoleTabs=[],sheetRoleMap={},missingRoles=[],pickOpen=false,pickTab='',syncBusy=false,bakBusy=false,clearConfirm=false,P={},R={},tok=null,tokExp=0,tc=null,tab='roster',ym='',rosterAll=true,rosterView='grid',rosterPv=false,rosterPvSel=null,rosterPvCh=true,note='',arm='',od='',rOpen='',syncAt=null,syncErr='';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const A=v=>Array.isArray(v)?v:v?[v]:[];
@@ -826,8 +838,9 @@ if(isAll){
   const mlk=isMonthLocked(ym);
   h+=`<div class="bar"><button data-a="draft"${mlk||allLk?' disabled':''}>Auto-fill empty slots</button><button class="g" data-a="clear"${mlk||allLk?' disabled':''}>Clear month</button><span class="sub">${emptyLbl}</span><button class="g" data-a="lock" style="margin-left:auto" aria-pressed="${mlk}" aria-label="${mlk?'Unlock':'Lock'} month ${monLabel(ym)}" title="${mlk?'Unlock entire '+monLabel(ym)+' (also clears single-Sunday locks)':'Lock entire '+monLabel(ym)+' (Auto-fill, Clear month, Refresh and slot edits)'}">${mlk?'🔒':'🔓'}</button></div>`;
 }
-h+=`<div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span></div>`;
-if(isAll)h+='<div class="r-grid">';
+const vwBtns=isAll?`<div class="r-view" role="group" aria-label="All months layout"><button type="button" data-a="rview" data-v="grid" class="${rosterView==='grid'?'on':''}" aria-pressed="${rosterView==='grid'}" title="Grid view" aria-label="Grid view"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1"/><rect x="9" y="9" width="5.5" height="5.5" rx="1"/></svg></button><button type="button" data-a="rview" data-v="list" class="${rosterView==='list'?'on':''}" aria-pressed="${rosterView==='list'}" title="List view" aria-label="List view"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="2" rx="1"/><rect x="1.5" y="7" width="13" height="2" rx="1"/><rect x="1.5" y="11.5" width="13" height="2" rx="1"/></svg></button></div>`:'';
+h+=`<div class="np-leg"><span><i class="dot dot-Y"></i>Yes</span><span><i class="dot dot-B"></i>Busy (Service tab)</span><span><i class="dot dot-U"></i>Unmarked (?)</span><span><i class="dot dot-N"></i>No</span>${vwBtns}</div>`;
+if(isAll)h+=`<div class="r-grid${rosterView==='list'?' r-list':''}">`;
 const maxSuns=isAll?Math.max(0,...showMs.map(m=>suns(m).length)):0;
 for(let mi=0;mi<showMs.length;mi++){const m=showMs[mi],ds=suns(m),mlk=isMonthLocked(m);
   const col=(mi%3)+1,rowBase=Math.floor(mi/3)*(maxSuns+1)+1;
@@ -915,7 +928,7 @@ function draw(){
   const st=syncErr?syncErr:[shPart,svPart].filter(Boolean).join(' · ');
   const fsw=h=>`<fieldset${canEdit?'':' disabled'} style="border:0;padding:0;margin:0;min-width:0">${h}</fieldset>`;
   const mainEl=document.querySelector('main'),isRosterSplit=tab==='roster'&&!rosterAll&&rosterPv;
-  if(mainEl)mainEl.classList.toggle('wide',!!(user&&!denied&&tab==='roster'&&(rosterAll||rosterPv)));
+  if(mainEl)mainEl.classList.toggle('wide',!!(user&&!denied&&tab==='roster'&&((rosterAll&&rosterView==='grid')||rosterPv)));
   let body;
   if(tab==='roster'){
     const rLeft=fsw(vRoster(ms));
@@ -1074,6 +1087,7 @@ if(a==='rpick'){const k=b.dataset.k;if(rOpen===k)closeRosterMenu(true);else open
 if(a==='login')login();else if(a==='logout'){closeRosterMenu(false);auth.signOut()}
 else if(a==='tab'){closeRosterMenu(false);tab=b.dataset.t;note='';if(tab==='preview')pvVer={};draw()}
 else if(a==='rpv'){closeRosterMenu(false);rosterPv=!rosterPv;draw()}
+else if(a==='rview'){closeRosterMenu(false);rosterView=b.dataset.v==='list'?'list':'grid';draw()}
 else if(a==='lock'){closeRosterMenu(false);toggleLock()}
 else if(a==='lockm'){closeRosterMenu(false);setMonthLock(b.dataset.m,!LK[b.dataset.m])}
 else if(a==='lockday'){closeRosterMenu(false);toggleDayLock(b.dataset.d)}
@@ -1321,7 +1335,7 @@ function chatVis(){if(!CH.root)return;const ok=!!(user&&canEdit&&!denied);CH.fab
 chatInit();
 draw();
 auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];user=u;authReady=true;canEdit=false;denied=false;logOn=false;LG=[];BL={};RU={};LK={};LKD={};
-if(!u){closeRosterMenu(false);P={};R={};DB={};SH={};SD=[];TD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];sheetRoleMap={};missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';rosterAll=true;rosterPv=false;rosterPvSel=null;rosterPvCh=false;draw();return}
+if(!u){closeRosterMenu(false);P={};R={};DB={};SH={};SD=[];TD=[];SV={};svTab='';svAt=null;RL={};lastTab='';sheetTabs=[];sheetRoleTabs=[];sheetRoleMap={};missingRoles=[];pickOpen=false;pickTab='';syncBusy=false;bakBusy=false;ym='';rosterAll=true;rosterView='grid';rosterPv=false;rosterPvSel=null;rosterPvCh=true;draw();return}
 const err=e=>{if(e&&e.code==='permission-denied')denied=true;else note='Connection problem. Reload the page.';draw()};
 unsub.push(fs.collection('config').doc('access').onSnapshot(()=>{canEdit=true;startLog();draw()},()=>{canEdit=false;draw()}));
 unsub.push(fs.collection('people').onSnapshot(q=>{denied=false;DB={};q.docs.forEach(d=>DB[d.id]=d.data());rebuild();draw()},err));
