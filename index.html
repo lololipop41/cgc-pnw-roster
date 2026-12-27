@@ -928,7 +928,7 @@ function draw(){
   const st=syncErr?syncErr:[shPart,svPart].filter(Boolean).join(' · ');
   const fsw=h=>`<fieldset${canEdit?'':' disabled'} style="border:0;padding:0;margin:0;min-width:0">${h}</fieldset>`;
   const mainEl=document.querySelector('main'),isRosterSplit=tab==='roster'&&!rosterAll&&rosterPv;
-  if(mainEl)mainEl.classList.toggle('wide',!!(user&&!denied&&tab==='roster'&&((rosterAll&&rosterView==='grid')||rosterPv)));
+  if(mainEl)mainEl.classList.toggle('wide',!!(user&&!denied&&tab==='roster'&&((rosterAll&&rosterView==='grid')||isRosterSplit)));
   let body;
   if(tab==='roster'){
     const rLeft=fsw(vRoster(ms));
